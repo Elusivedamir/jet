@@ -123,6 +123,30 @@ test("campaign cancellation is owner-scoped, idempotent and fences not-yet-start
  await assert.rejects(()=>campaigns.cancelCampaign(business,completedDraft.id),e=>e instanceof CampaignError&&e.code==="conflict");
 });
 
+test("campaign cancellation waits for an in-flight send transaction and fences later sends",async()=>{
+ const draft=await campaigns.createDraft(business,"Send versus cancel race","Lock ordering integration test");
+ await campaigns.enqueueDraft(business,draft.id,"send-cancel-race");
+ const job=(await campaigns.claimJobs(1))[0]!;assert.ok(job);
+ const blocker=await pool.connect();
+ try{
+  await blocker.query("BEGIN");
+  await blocker.query("SELECT id FROM business_campaigns WHERE id=$1 FOR SHARE",[draft.id]);
+  let settled=false;
+  const cancelling=campaigns.cancelCampaign(business,draft.id).then(value=>{settled=true;return value;});
+  await new Promise(resolve=>setTimeout(resolve,50));
+  assert.equal(settled,false,"cancellation must wait for the in-flight send transaction lock");
+  await blocker.query("COMMIT");
+  const result=await cancelling;
+  assert.equal(result.in_flight,1);
+  await assert.rejects(()=>store.send(job.business_account_id,job.conversation_id,job.operation_key,job.body,null,null,"business_offer"),/campaign is cancelled or unavailable/);
+  const state=await pool.query("SELECT status FROM business_campaign_jobs WHERE id=$1",[job.id]);
+  assert.equal(state.rows[0]!.status,"cancelled");
+ }finally{
+  try{await blocker.query("ROLLBACK");}catch{}
+  blocker.release();
+ }
+});
+
 test("campaign enqueue fails closed without entitlement and is idempotent per recipient",async()=>{
  const second=await campaigns.createDraft(business,"No entitlement","Draft");
  await pool.query("DELETE FROM business_entitlements WHERE business_account_id=$1",[business]);
