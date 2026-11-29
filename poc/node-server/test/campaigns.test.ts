@@ -145,6 +145,7 @@ test("campaign cancellation waits for an in-flight send transaction and fences l
   await blocker.query("COMMIT");
   const result=await cancelling;
   assert.equal(result.in_flight,1);
+  assert.equal(await campaigns.mayDispatch(job),"cancelled","the worker preflight must fence the lease after cancellation wins");
   await assert.rejects(()=>store.send(job.business_account_id,job.conversation_id,job.operation_key,job.body,null,null,"business_offer"),/campaign is cancelled or unavailable/);
   const state=await pool.query("SELECT status FROM business_campaign_jobs WHERE id=$1",[job.id]);
   assert.equal(state.rows[0]!.status,"cancelled");
