@@ -178,7 +178,7 @@ test("platform kill switch blocks claims and safely requeues an already leased c
  await campaigns.enqueueDraft(business,draft.id,"platform-pause");
  const job=await claimSpecificCampaignJob(draft.id);
  await pool.query("UPDATE business_campaign_dispatch_limits SET tokens=50,capacity=100,refill_per_second=1,refilled_at=clock_timestamp() WHERE business_account_id=$1",[business]);
- await pool.query("UPDATE platform_dispatch_controls SET campaigns_enabled=FALSE,updated_at=now() WHERE singleton=TRUE");
+ await pool.query("UPDATE platform_dispatch_controls SET global_tokens=50,global_capacity=100,global_refill_per_second=10,global_refilled_at=clock_timestamp(),campaigns_enabled=FALSE,updated_at=now() WHERE singleton=TRUE");
  assert.equal((await campaigns.claimJobs(10)).length,0,"disabled platform control must prevent new claims");
  assert.equal(await campaigns.mayDispatch(job),"paused");
  await assert.rejects(()=>store.send(job.business_account_id,job.conversation_id,job.operation_key,job.body,null,null,"business_offer"),error=>error instanceof DispatchPausedError);
@@ -187,9 +187,36 @@ test("platform kill switch blocks claims and safely requeues an already leased c
  assert.equal(state.rows[0]!.status,"queued");
  assert.equal(state.rows[0]!.lease_token,null);
  const budget=await pool.query("SELECT tokens FROM business_campaign_dispatch_limits WHERE business_account_id=$1",[business]);
- assert.ok(Number(budget.rows[0]!.tokens)>=51,"a paused lease must refund its reserved dispatch token");
+ assert.ok(Number(budget.rows[0]!.tokens)>=51,"a paused lease must refund its reserved business token");
+ const globalBudget=await pool.query("SELECT global_tokens FROM platform_dispatch_controls WHERE singleton=TRUE");
+ assert.ok(Number(globalBudget.rows[0]!.global_tokens)>=51,"a paused lease must refund its reserved platform token");
  await pool.query("UPDATE platform_dispatch_controls SET campaigns_enabled=TRUE,updated_at=now() WHERE singleton=TRUE");
  await campaigns.cancelCampaign(business,draft.id);
+});
+
+test("parallel workers cannot overspend the shared platform-wide dispatch budget",async()=>{
+ const drafts=[];
+ for(let i=0;i<6;i++){
+  const draft=await campaigns.createDraft(business,"Global budget "+i,"Shared platform token bucket");
+  await campaigns.enqueueDraft(business,draft.id,"global-budget-"+i);
+  drafts.push(draft.id);
+ }
+ await pool.query("UPDATE business_campaign_jobs SET available_at=clock_timestamp()+interval '1 day' WHERE campaign_id=$1",[campaignId]);
+ await pool.query("UPDATE business_campaign_dispatch_limits SET tokens=100,capacity=100,refill_per_second=1,refilled_at=clock_timestamp() WHERE business_account_id=$1",[business]);
+ await pool.query("UPDATE platform_dispatch_controls SET global_tokens=2,global_capacity=2,global_refill_per_second=0.0001,global_refilled_at=clock_timestamp(),campaigns_enabled=TRUE WHERE singleton=TRUE");
+ try{
+  const claims=await Promise.all(Array.from({length:6},()=>campaigns.claimJobs(10,15000)));
+  const jobs=claims.flat();
+  assert.equal(jobs.length,2,"all workers combined must spend no more than the two available platform tokens");
+  assert.equal(new Set(jobs.map(job=>job.id)).size,jobs.length,"a platform budget claim must never duplicate a job");
+  const budget=await pool.query("SELECT global_tokens FROM platform_dispatch_controls WHERE singleton=TRUE");
+  assert.ok(Number(budget.rows[0]!.global_tokens)>=0&&Number(budget.rows[0]!.global_tokens)<1);
+ }finally{
+  await pool.query("DELETE FROM business_campaigns WHERE id=ANY($1::text[])",[drafts]);
+  await pool.query("UPDATE business_campaign_jobs SET available_at=clock_timestamp() WHERE campaign_id=$1",[campaignId]);
+  await pool.query("UPDATE business_campaign_dispatch_limits SET tokens=100,capacity=100,refill_per_second=1,refilled_at=clock_timestamp() WHERE business_account_id=$1",[business]);
+  await pool.query("UPDATE platform_dispatch_controls SET global_tokens=100,global_capacity=100,global_refill_per_second=10,global_refilled_at=clock_timestamp(),campaigns_enabled=TRUE WHERE singleton=TRUE");
+ }
 });
 
 test("concurrent campaign workers cannot overspend the shared business token bucket",async()=>{
