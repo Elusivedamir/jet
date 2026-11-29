@@ -165,6 +165,27 @@ test("campaign claims stop when the shared business dispatch budget is empty",as
  await pool.query("UPDATE business_campaign_dispatch_limits SET tokens=100,capacity=100,refill_per_second=1,refilled_at=clock_timestamp() WHERE business_account_id=$1",[business]);
 });
 
+test("concurrent campaign workers cannot overspend the shared business token bucket",async()=>{
+ const drafts=[];
+ for(let i=0;i<6;i++){
+  const draft=await campaigns.createDraft(business,"Concurrent budget "+i,"One token per claimed job");
+  await campaigns.enqueueDraft(business,draft.id,"concurrent-budget-"+i);
+  drafts.push(draft.id);
+ }
+ await pool.query("UPDATE business_campaign_dispatch_limits SET tokens=2,capacity=2,refill_per_second=0.0001,refilled_at=clock_timestamp() WHERE business_account_id=$1",[business]);
+ try{
+  const claims=await Promise.all(Array.from({length:6},()=>campaigns.claimJobs(10,15000)));
+  const jobs=claims.flat();
+  assert.ok(jobs.length<=2,"parallel workers must not claim more jobs than the shared budget");
+  assert.equal(new Set(jobs.map(job=>job.id)).size,jobs.length,"a job must not be claimed twice");
+  const remaining=await pool.query("SELECT tokens FROM business_campaign_dispatch_limits WHERE business_account_id=$1",[business]);
+  assert.ok(Number(remaining.rows[0]!.tokens)>=0);
+ }finally{
+  await pool.query("DELETE FROM business_campaigns WHERE id=ANY($1::text[])",[drafts]);
+  await pool.query("UPDATE business_campaign_dispatch_limits SET tokens=100,capacity=100,refill_per_second=1,refilled_at=clock_timestamp() WHERE business_account_id=$1",[business]);
+ }
+});
+
 test("campaign leases fence stale workers and reconcile only a delivery-pending job",async()=>{
  const jobs=await campaigns.claimJobs(10,15000);assert.equal(jobs.length,1);const job=jobs[0]!;
  const activeCampaign=await pool.query("SELECT status FROM business_campaigns WHERE id=$1",[campaignId]);assert.equal(activeCampaign.rows[0]!.status,"sending");
