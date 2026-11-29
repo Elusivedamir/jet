@@ -229,7 +229,7 @@ CREATE TABLE IF NOT EXISTS business_campaign_dispatch_limits (
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 -- Operator-controlled fail-closed kill switch for all campaign dispatch workers.
--- New installations start disabled; enabling requires an explicit database operation.
+-- New installations start disabled and enabling requires an explicit database operation.
 CREATE TABLE IF NOT EXISTS platform_dispatch_controls (
  singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK(singleton=TRUE),
  campaigns_enabled BOOLEAN NOT NULL DEFAULT FALSE,
