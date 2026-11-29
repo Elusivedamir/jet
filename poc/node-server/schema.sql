@@ -218,6 +218,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS business_campaigns_enqueue_key_idx ON business
 CREATE TABLE IF NOT EXISTS business_entitlements (
  business_account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
  campaigns_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+ global_tokens NUMERIC(12,4) NOT NULL DEFAULT 100 CHECK(global_tokens>=0),
+ global_capacity NUMERIC(12,4) NOT NULL DEFAULT 100 CHECK(global_capacity>=1),
+ global_refill_per_second NUMERIC(12,4) NOT NULL DEFAULT 10 CHECK(global_refill_per_second>0),
+ global_refilled_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS business_campaign_dispatch_limits (
