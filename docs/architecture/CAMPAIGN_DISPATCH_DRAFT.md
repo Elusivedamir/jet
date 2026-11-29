@@ -73,7 +73,7 @@ The internal queue primitive is not a user-facing send feature. Do not expose it
 - No public enqueue/confirmation endpoint or campaign UI.
 - No production billing or entitlement activation workflow.
 - An operator-controlled global campaign kill switch is implemented in `platform_dispatch_controls`; it defaults to disabled, is checked at claim/preflight/send transaction boundaries, and safely requeues/refunds a leased job if the switch is turned off before message commit. The switch does not recall messages already committed to the delivery outbox. It is controlled only through database operations; no public HTTP control exists.
-- The per-business database token bucket is implemented, but no global platform-wide rate ceiling, adaptive abuse detection or campaign content moderation exists.
+- Shared PostgreSQL token buckets now enforce both a platform-wide ceiling (initial default burst 100, refill 10 dispatches/second) and a per-business ceiling (initial default burst 10, refill one dispatch/second). Claims reserve from both buckets atomically across worker instances. These are configurable operational defaults, not a substitute for adaptive abuse detection or campaign content moderation, which remain unimplemented.
 - Cancellation does not recall a message already committed to the transactional outbox or delivered to a recipient inbox. A separate retract/recall workflow is not implemented.
 - No production-grade operational dashboard, alerting or sustained-load evidence.
 - PoC migrations/rollback and production readiness remain incomplete.
