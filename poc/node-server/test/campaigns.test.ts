@@ -207,6 +207,9 @@ test("parallel workers cannot overspend the shared platform-wide dispatch budget
  try{
   const claims=await Promise.all(Array.from({length:6},()=>campaigns.claimJobs(10,15000)));
   const jobs=claims.flat();
+  // SKIP LOCKED may make concurrent workers yield while the singleton budget row is held.
+  // Drain sequentially afterward so the test proves the exact budget, not scheduler timing.
+  for(let i=0;i<6;i++){const next=await campaigns.claimJobs(1,15000);if(!next.length)break;jobs.push(...next);}
   assert.equal(jobs.length,2,"all workers combined must spend no more than the two available platform tokens");
   assert.equal(new Set(jobs.map(job=>job.id)).size,jobs.length,"a platform budget claim must never duplicate a job");
   const budget=await pool.query("SELECT global_tokens FROM platform_dispatch_controls WHERE singleton=TRUE");
