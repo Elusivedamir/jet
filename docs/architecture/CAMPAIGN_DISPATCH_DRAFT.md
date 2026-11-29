@@ -72,7 +72,7 @@ The internal queue primitive is not a user-facing send feature. Do not expose it
 
 - No public enqueue/confirmation endpoint or campaign UI.
 - No production billing or entitlement activation workflow.
-- An operator-controlled global campaign kill switch is implemented in `platform_dispatch_controls`; it defaults to disabled, is checked at claim/preflight/send transaction boundaries, and safely requeues/refunds a leased job if the switch is turned off before message commit. It is controlled only through database operations; no public HTTP control exists.
+- An operator-controlled global campaign kill switch is implemented in `platform_dispatch_controls`; it defaults to disabled, is checked at claim/preflight/send transaction boundaries, and safely requeues/refunds a leased job if the switch is turned off before message commit. The switch does not recall messages already committed to the delivery outbox. It is controlled only through database operations; no public HTTP control exists.
 - The per-business database token bucket is implemented, but no global platform-wide rate ceiling, adaptive abuse detection or campaign content moderation exists.
 - Cancellation does not recall a message already committed to the transactional outbox or delivered to a recipient inbox. A separate retract/recall workflow is not implemented.
 - No production-grade operational dashboard, alerting or sustained-load evidence.
