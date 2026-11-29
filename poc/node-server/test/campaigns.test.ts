@@ -4,12 +4,18 @@ import {randomUUID} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import pg from "pg";
 const {Pool}=pg;
-import {CampaignStore,CampaignError} from "../src/campaigns.js";
+import {CampaignStore,CampaignError,type CampaignJob} from "../src/campaigns.js";
 import {Store} from "../src/store.js";
 import {ConsentStore} from "../src/consent.js";
 const pool=new Pool({connectionString:process.env.TEST_DATABASE_URL});
 const campaigns=new CampaignStore(pool),consent=new ConsentStore(pool),store=new Store(pool);
 const business=randomUUID(),optedIn=randomUUID(),globalOff=randomUUID(),noGrant=randomUUID(),noConversation=randomUUID(),archived=randomUUID(),outsider=randomUUID();
+async function claimSpecificCampaignJob(campaignId:string):Promise<CampaignJob>{
+ await pool.query("UPDATE business_campaigns SET status='sending' WHERE id=$1 AND status='queued'",[campaignId]);
+ const result=await pool.query<CampaignJob>("WITH candidate AS (SELECT id FROM business_campaign_jobs WHERE campaign_id=$1 AND status='queued' ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1) UPDATE business_campaign_jobs j SET status='processing',attempt_count=j.attempt_count+1,lease_until=clock_timestamp()+interval '60 seconds',lease_token=gen_random_uuid()::text,updated_at=now() FROM candidate x JOIN business_campaigns c ON c.id=$1 WHERE j.id=x.id RETURNING j.id,j.campaign_id,j.business_account_id,j.recipient_id,j.conversation_id,c.body,j.status,j.operation_key,j.attempt_count,j.lease_token",[campaignId]);
+ assert.equal(result.rowCount,1,"the campaign must have its own queued job");
+ return result.rows[0]!;
+}
 let campaignId="";
 before(async()=>{
  const schema=await readFile(new URL("../schema.sql",import.meta.url),"utf8");
@@ -89,8 +95,7 @@ test("campaign cancellation is owner-scoped, idempotent and fences not-yet-start
  assert.equal(queuedState.rows[0]!.status,"cancelled");assert.equal(queuedState.rows[0]!.skip_reason,"campaign_cancelled");
  const leasedDraft=await campaigns.createDraft(business,"Cancel leased campaign","A claimed but not yet dispatched job");
  await campaigns.enqueueDraft(business,leasedDraft.id,"cancel-leased");
- await pool.query("UPDATE business_campaign_jobs SET created_at=clock_timestamp()-interval '1 day' WHERE campaign_id=$1",[leasedDraft.id]);
- const lease=(await campaigns.claimJobs(1))[0]!;assert.ok(lease);
+ const lease=await claimSpecificCampaignJob(leasedDraft.id);
  const inFlight=await campaigns.cancelCampaign(business,leasedDraft.id);
  assert.equal(inFlight.cancelled,0);assert.equal(inFlight.in_flight,1);
  assert.equal(await campaigns.mayDispatch(lease),"cancelled");
@@ -101,8 +106,7 @@ test("campaign cancellation is owner-scoped, idempotent and fences not-yet-start
  assert.equal(campaign.rows[0]!.status,"cancelled");
  const committedDraft=await campaigns.createDraft(business,"Cancel after message commit","Recover outbox link after worker crash");
  await campaigns.enqueueDraft(business,committedDraft.id,"cancel-after-commit");
- await pool.query("UPDATE business_campaign_jobs SET created_at=clock_timestamp()-interval '1 day' WHERE campaign_id=$1",[committedDraft.id]);
- const committedLease=(await campaigns.claimJobs(1))[0]!;assert.ok(committedLease);
+ const committedLease=await claimSpecificCampaignJob(committedDraft.id);
  const committedMessage=await store.send(committedLease.business_account_id,committedLease.conversation_id,committedLease.operation_key,committedLease.body,null,null,"business_offer");
  await pool.query("UPDATE business_campaign_jobs SET lease_until=now()-interval '1 second' WHERE id=$1",[committedLease.id]);
  const recovered=await campaigns.cancelCampaign(business,committedDraft.id);
@@ -111,8 +115,7 @@ test("campaign cancellation is owner-scoped, idempotent and fences not-yet-start
  assert.equal(recoveredJob.rows[0]!.status,"delivery_pending");assert.equal(recoveredJob.rows[0]!.message_id,committedMessage.message_id);
  const staleDraft=await campaigns.createDraft(business,"Cancel stale worker","Worker stopped before send");
  await campaigns.enqueueDraft(business,staleDraft.id,"cancel-stale-worker");
- await pool.query("UPDATE business_campaign_jobs SET created_at=clock_timestamp()-interval '1 day' WHERE campaign_id=$1",[staleDraft.id]);
- const staleLease=(await campaigns.claimJobs(1))[0]!;assert.ok(staleLease);
+ const staleLease=await claimSpecificCampaignJob(staleDraft.id);
  const firstCancel=await campaigns.cancelCampaign(business,staleDraft.id);
  assert.equal(firstCancel.in_flight,1);
  await pool.query("UPDATE business_campaign_jobs SET lease_until=now()-interval '1 second' WHERE id=$1",[staleLease.id]);
@@ -129,7 +132,7 @@ test("campaign cancellation is owner-scoped, idempotent and fences not-yet-start
 test("campaign cancellation waits for an in-flight send transaction and fences later sends",async()=>{
  const draft=await campaigns.createDraft(business,"Send versus cancel race","Lock ordering integration test");
  await campaigns.enqueueDraft(business,draft.id,"send-cancel-race");
- const job=(await campaigns.claimJobs(1))[0]!;assert.ok(job);
+ const job=await claimSpecificCampaignJob(draft.id);
  const blocker=await pool.connect();
  try{
   await blocker.query("BEGIN");
