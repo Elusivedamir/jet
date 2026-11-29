@@ -9,6 +9,7 @@ export type Message = { [key: string]: any;
 export class ConflictError extends Error {}
 export class NotMemberError extends Error {}
 export class ForbiddenError extends Error {}
+export class DispatchPausedError extends Error {}
 export class InvalidRequestError extends Error {}
 
 export class Store {
@@ -38,6 +39,10 @@ export class Store {
         return m;
       }
       if(messageClass==="business_offer" && key.startsWith("campaign:")) {
+        // The operator kill switch is locked through message + outbox commit.
+        // Turning it off waits for an already-started send, then fences every later send.
+        const control=await c.query<{campaigns_enabled:boolean}>("SELECT campaigns_enabled FROM platform_dispatch_controls WHERE singleton=TRUE FOR SHARE");
+        if(control.rowCount!==1 || !control.rows[0]!.campaigns_enabled) throw new DispatchPausedError("campaign dispatch is paused by platform control");
         // Serialize the send transaction against campaign cancellation. If this
         // share lock wins, the send is in-flight; if cancellation wins, no new
         // campaign message can be committed.
