@@ -239,6 +239,10 @@ CREATE TABLE IF NOT EXISTS platform_dispatch_controls (
  campaigns_enabled BOOLEAN NOT NULL DEFAULT FALSE,
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE platform_dispatch_controls ADD COLUMN IF NOT EXISTS global_tokens NUMERIC(12,4) NOT NULL DEFAULT 100 CHECK(global_tokens>=0);
+ALTER TABLE platform_dispatch_controls ADD COLUMN IF NOT EXISTS global_capacity NUMERIC(12,4) NOT NULL DEFAULT 100 CHECK(global_capacity>=1);
+ALTER TABLE platform_dispatch_controls ADD COLUMN IF NOT EXISTS global_refill_per_second NUMERIC(12,4) NOT NULL DEFAULT 10 CHECK(global_refill_per_second>0);
+ALTER TABLE platform_dispatch_controls ADD COLUMN IF NOT EXISTS global_refilled_at TIMESTAMPTZ NOT NULL DEFAULT now();
 INSERT INTO platform_dispatch_controls(singleton,campaigns_enabled)
 VALUES(TRUE,FALSE) ON CONFLICT(singleton) DO NOTHING;
 CREATE TABLE IF NOT EXISTS business_campaign_jobs (
