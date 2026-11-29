@@ -79,7 +79,7 @@ The internal queue primitive is not a user-facing send feature. Do not expose it
 
 ## Acceptance coverage
 
-Current Node tests cover fail-closed entitlement, recipient eligibility, missing direct conversations, archived-customer exclusion, enqueue idempotency, tenant ownership integrity, worker lease fencing, bounded retry, message-creation archive recheck, final-delivery archive cancellation, outbox reconciliation, per-business token-bucket exhaustion, owner-scoped campaign cancellation, transactionally fenced send-vs-cancel ordering, recovery of committed-but-unattached messages during cancellation, worker-side cleanup of expired cancelled leases, token-safe attachment after lease expiry and draft-edit state/ownership guards. Exact-head CI is required for every change; a passing Node/Go lane does not imply Kotlin license-policy approval.
+Current Node tests cover fail-closed entitlement, recipient eligibility, missing direct conversations, archived-customer exclusion, enqueue idempotency, tenant ownership integrity, worker lease fencing, bounded retry, message-creation archive recheck, final-delivery archive cancellation, outbox reconciliation, per-business token-bucket exhaustion and concurrent-worker budget enforcement, owner-scoped campaign cancellation, transactionally fenced send-vs-cancel ordering, recovery of committed-but-unattached messages during cancellation, worker-side cleanup of expired cancelled leases, token-safe attachment after lease expiry and draft-edit state/ownership guards. Exact-head CI is required for every change; a passing Node/Go lane does not imply Kotlin license-policy approval.
 
 ## Decision
 
