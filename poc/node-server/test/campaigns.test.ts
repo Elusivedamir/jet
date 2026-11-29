@@ -178,6 +178,7 @@ test("concurrent campaign workers cannot overspend the shared business token buc
   await campaigns.enqueueDraft(business,draft.id,"concurrent-budget-"+i);
   drafts.push(draft.id);
  }
+ await pool.query("UPDATE business_campaign_jobs SET available_at=clock_timestamp()+interval '1 day' WHERE campaign_id=$1",[campaignId]);
  await pool.query("UPDATE business_campaign_dispatch_limits SET tokens=2,capacity=2,refill_per_second=0.0001,refilled_at=clock_timestamp() WHERE business_account_id=$1",[business]);
  try{
   const claims=await Promise.all(Array.from({length:6},()=>campaigns.claimJobs(10,15000)));
@@ -188,6 +189,7 @@ test("concurrent campaign workers cannot overspend the shared business token buc
   assert.ok(Number(remaining.rows[0]!.tokens)>=0);
  }finally{
   await pool.query("DELETE FROM business_campaigns WHERE id=ANY($1::text[])",[drafts]);
+  await pool.query("UPDATE business_campaign_jobs SET available_at=clock_timestamp() WHERE campaign_id=$1",[campaignId]);
   await pool.query("UPDATE business_campaign_dispatch_limits SET tokens=100,capacity=100,refill_per_second=1,refilled_at=clock_timestamp() WHERE business_account_id=$1",[business]);
  }
 });
