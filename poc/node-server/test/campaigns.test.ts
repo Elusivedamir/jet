@@ -89,6 +89,7 @@ test("campaign cancellation is owner-scoped, idempotent and fences not-yet-start
  assert.equal(queuedState.rows[0]!.status,"cancelled");assert.equal(queuedState.rows[0]!.skip_reason,"campaign_cancelled");
  const leasedDraft=await campaigns.createDraft(business,"Cancel leased campaign","A claimed but not yet dispatched job");
  await campaigns.enqueueDraft(business,leasedDraft.id,"cancel-leased");
+ await pool.query("UPDATE business_campaign_jobs SET created_at=clock_timestamp()-interval '1 day' WHERE campaign_id=$1",[leasedDraft.id]);
  const lease=(await campaigns.claimJobs(1))[0]!;assert.ok(lease);
  const inFlight=await campaigns.cancelCampaign(business,leasedDraft.id);
  assert.equal(inFlight.cancelled,0);assert.equal(inFlight.in_flight,1);
@@ -100,6 +101,7 @@ test("campaign cancellation is owner-scoped, idempotent and fences not-yet-start
  assert.equal(campaign.rows[0]!.status,"cancelled");
  const committedDraft=await campaigns.createDraft(business,"Cancel after message commit","Recover outbox link after worker crash");
  await campaigns.enqueueDraft(business,committedDraft.id,"cancel-after-commit");
+ await pool.query("UPDATE business_campaign_jobs SET created_at=clock_timestamp()-interval '1 day' WHERE campaign_id=$1",[committedDraft.id]);
  const committedLease=(await campaigns.claimJobs(1))[0]!;assert.ok(committedLease);
  const committedMessage=await store.send(committedLease.business_account_id,committedLease.conversation_id,committedLease.operation_key,committedLease.body,null,null,"business_offer");
  await pool.query("UPDATE business_campaign_jobs SET lease_until=now()-interval '1 second' WHERE id=$1",[committedLease.id]);
@@ -109,6 +111,7 @@ test("campaign cancellation is owner-scoped, idempotent and fences not-yet-start
  assert.equal(recoveredJob.rows[0]!.status,"delivery_pending");assert.equal(recoveredJob.rows[0]!.message_id,committedMessage.message_id);
  const staleDraft=await campaigns.createDraft(business,"Cancel stale worker","Worker stopped before send");
  await campaigns.enqueueDraft(business,staleDraft.id,"cancel-stale-worker");
+ await pool.query("UPDATE business_campaign_jobs SET created_at=clock_timestamp()-interval '1 day' WHERE campaign_id=$1",[staleDraft.id]);
  const staleLease=(await campaigns.claimJobs(1))[0]!;assert.ok(staleLease);
  const firstCancel=await campaigns.cancelCampaign(business,staleDraft.id);
  assert.equal(firstCancel.in_flight,1);
@@ -202,6 +205,7 @@ test("campaign leases fence stale workers and reconcile only a delivery-pending 
 test("current lease token may attach a committed message after expiry unless a new worker took over",async()=>{
  const draft=await campaigns.createDraft(business,"Attach after expiry","Token remains the fencing authority");
  await campaigns.enqueueDraft(business,draft.id,"attach-after-expiry");
+ await pool.query("UPDATE business_campaign_jobs SET created_at=clock_timestamp()-interval '1 day' WHERE campaign_id=$1",[draft.id]);
  const job=(await campaigns.claimJobs(1,1000))[0]!;assert.ok(job);
  const message=await store.send(job.business_account_id,job.conversation_id,job.operation_key,job.body,null,null,"business_offer");
  await pool.query("UPDATE business_campaign_jobs SET lease_until=now()-interval '1 second' WHERE id=$1",[job.id]);
@@ -213,6 +217,7 @@ test("current lease token may attach a committed message after expiry unless a n
 test("campaign worker sends through the message outbox and reconciles after inbox delivery",async()=>{
  const draft=await campaigns.createDraft(business,"Worker integration","Campaign message");
  const queued=await campaigns.enqueueDraft(business,draft.id,"worker-once");
+ await pool.query("UPDATE business_campaign_jobs SET created_at=clock_timestamp()-interval '1 day' WHERE campaign_id=$1",[draft.id]);
  assert.equal(queued.queued,1);
  const batch=await campaigns.processBatch(store,10);
  assert.equal(batch.claimed,1);assert.equal(batch.submitted,1,JSON.stringify({batch,job:(await pool.query("SELECT status,last_error,skip_reason FROM business_campaign_jobs WHERE campaign_id=$1",[draft.id])).rows[0]}));
@@ -231,6 +236,7 @@ test("campaign worker sends through the message outbox and reconciles after inbo
 test("campaign worker skips a queued recipient whose consent is revoked before message creation",async()=>{
  const draft=await campaigns.createDraft(business,"Revoked before send","Should not be sent");
  await campaigns.enqueueDraft(business,draft.id,"revoked-before-send");
+ await pool.query("UPDATE business_campaign_jobs SET created_at=clock_timestamp()-interval '1 day' WHERE campaign_id=$1",[draft.id]);
  await consent.setBusinessConsent(optedIn,business,false);
  const result=await campaigns.processBatch(store,10);
  assert.equal(result.claimed,1);assert.equal(result.skipped,1);
@@ -244,6 +250,7 @@ test("campaign worker skips a queued recipient whose consent is revoked before m
 test("campaign worker crash after message commit reuses the same message on the next lease",async()=>{
  const draft=await campaigns.createDraft(business,"Crash recovery","Exactly once logical send");
  await campaigns.enqueueDraft(business,draft.id,"crash-recovery");
+ await pool.query("UPDATE business_campaign_jobs SET created_at=clock_timestamp()-interval '1 day' WHERE campaign_id=$1",[draft.id]);
  const first=(await campaigns.claimJobs(1,1000))[0]!;assert.ok(first);
  const original=await store.send(business,first.conversation_id,first.operation_key,first.body,null,null,"business_offer");
  await pool.query("UPDATE business_campaign_jobs SET lease_until=now()-interval '1 second' WHERE id=$1",[first.id]);
