@@ -228,6 +228,15 @@ CREATE TABLE IF NOT EXISTS business_campaign_dispatch_limits (
  refilled_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Operator-controlled fail-closed kill switch for all campaign dispatch workers.
+-- New installations start disabled; enabling requires an explicit database operation.
+CREATE TABLE IF NOT EXISTS platform_dispatch_controls (
+ singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK(singleton=TRUE),
+ campaigns_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO platform_dispatch_controls(singleton,campaigns_enabled)
+VALUES(TRUE,FALSE) ON CONFLICT(singleton) DO NOTHING;
 CREATE TABLE IF NOT EXISTS business_campaign_jobs (
  id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
  campaign_id TEXT NOT NULL REFERENCES business_campaigns(id) ON DELETE CASCADE,
