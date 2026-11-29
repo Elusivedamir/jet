@@ -5,7 +5,7 @@ import {readFile} from "node:fs/promises";
 import pg from "pg";
 const {Pool}=pg;
 import {CampaignStore,CampaignError,type CampaignJob} from "../src/campaigns.js";
-import {Store} from "../src/store.js";
+import {Store,DispatchPausedError} from "../src/store.js";
 import {ConsentStore} from "../src/consent.js";
 const pool=new Pool({connectionString:process.env.TEST_DATABASE_URL});
 const campaigns=new CampaignStore(pool),consent=new ConsentStore(pool),store=new Store(pool);
@@ -30,6 +30,7 @@ before(async()=>{
   await pool.query("INSERT INTO conversation_members(conversation_id,account_id) VALUES($1,$2),($1,$3)",[conversation,business,person]);
  }
  await pool.query("INSERT INTO business_entitlements(business_account_id,campaigns_enabled) VALUES($1,TRUE)",[business]);
+ await pool.query("UPDATE platform_dispatch_controls SET campaigns_enabled=TRUE,updated_at=now() WHERE singleton=TRUE");
  await pool.query("INSERT INTO business_campaign_dispatch_limits(business_account_id,tokens,capacity,refill_per_second) VALUES($1,100,100,1)",[business]);
  await consent.setOfferPreference(globalOff,false);await consent.setOfferPreference(noGrant,true);await consent.setOfferPreference(noConversation,true);await consent.setBusinessConsent(noConversation,business,true);await consent.setOfferPreference(archived,true);await consent.setBusinessConsent(archived,business,true);await pool.query("UPDATE crm_customers SET status=$3 WHERE business_account_id=$1 AND person_id=$2",[business,archived,"archived"]);
  const draft=await campaigns.createDraft(business,"Update","Draft body");campaignId=draft.id;
@@ -169,6 +170,25 @@ test("campaign claims stop when the shared business dispatch budget is empty",as
  const budget=await pool.query("SELECT tokens FROM business_campaign_dispatch_limits WHERE business_account_id=$1",[business]);
  assert.ok(Number(budget.rows[0]!.tokens)<1);
  await pool.query("UPDATE business_campaign_dispatch_limits SET tokens=100,capacity=100,refill_per_second=1,refilled_at=clock_timestamp() WHERE business_account_id=$1",[business]);
+});
+
+test("platform kill switch blocks claims and safely requeues an already leased campaign job",async()=>{
+ const draft=await campaigns.createDraft(business,"Platform pause","Must remain queued while dispatch is disabled");
+ await campaigns.enqueueDraft(business,draft.id,"platform-pause");
+ const job=await claimSpecificCampaignJob(draft.id);
+ await pool.query("UPDATE business_campaign_dispatch_limits SET tokens=50,capacity=100,refill_per_second=1,refilled_at=clock_timestamp() WHERE business_account_id=$1",[business]);
+ await pool.query("UPDATE platform_dispatch_controls SET campaigns_enabled=FALSE,updated_at=now() WHERE singleton=TRUE");
+ assert.equal((await campaigns.claimJobs(10)).length,0,"disabled platform control must prevent new claims");
+ assert.equal(await campaigns.mayDispatch(job),"paused");
+ await assert.rejects(()=>store.send(job.business_account_id,job.conversation_id,job.operation_key,job.body,null,null,"business_offer"),error=>error instanceof DispatchPausedError);
+ await campaigns.releasePausedJob(job);
+ const state=await pool.query("SELECT status,lease_token FROM business_campaign_jobs WHERE id=$1",[job.id]);
+ assert.equal(state.rows[0]!.status,"queued");
+ assert.equal(state.rows[0]!.lease_token,null);
+ const budget=await pool.query("SELECT tokens FROM business_campaign_dispatch_limits WHERE business_account_id=$1",[business]);
+ assert.ok(Number(budget.rows[0]!.tokens)>=51,"a paused lease must refund its reserved dispatch token");
+ await pool.query("UPDATE platform_dispatch_controls SET campaigns_enabled=TRUE,updated_at=now() WHERE singleton=TRUE");
+ await campaigns.cancelCampaign(business,draft.id);
 });
 
 test("concurrent campaign workers cannot overspend the shared business token bucket",async()=>{
