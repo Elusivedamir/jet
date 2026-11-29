@@ -1,5 +1,5 @@
 import type { Pool as PoolType } from "pg";
-import { Store, ForbiddenError } from "./store.js";
+import { Store, ForbiddenError, DispatchPausedError } from "./store.js";
 export type CampaignDraft = { id:string; business_account_id:string; title:string; body:string; status:"draft"|"queued"|"sending"|"completed"|"cancelled"; created_at:Date; updated_at:Date };
 export type CampaignAudienceRow = { person_id:string; username:string; display_name:string; customer_status:string; eligibility:"eligible"|"excluded"; exclusion_reason:string|null };
 export type CampaignJob = { id:string; campaign_id:string; business_account_id:string; recipient_id:string; conversation_id:string; body:string; status:string; operation_key:string; attempt_count:number; lease_token:string };
@@ -98,16 +98,26 @@ export class CampaignStore {
    return {campaign_id:campaignId,cancelled:(changed.rowCount??0)+(abandoned.rowCount??0),in_flight:active.rows[0]!.n,replayed:false};
   }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
  }
- async mayDispatch(job:CampaignJob):Promise<"ready"|"cancelled"|"stale">{
-  const r=await this.pool.query<{campaign_status:string}>("SELECT c.status AS campaign_status FROM business_campaign_jobs j JOIN business_campaigns c ON c.id=j.campaign_id WHERE j.id=$1 AND j.status='processing' AND j.lease_token=$2 AND j.lease_until>clock_timestamp()",[job.id,job.lease_token]);
+ async mayDispatch(job:CampaignJob):Promise<"ready"|"cancelled"|"stale"|"paused">{
+  const r=await this.pool.query<{campaign_status:string;platform_enabled:boolean}>("SELECT c.status AS campaign_status,EXISTS(SELECT 1 FROM platform_dispatch_controls p WHERE p.singleton=TRUE AND p.campaigns_enabled=TRUE) AS platform_enabled FROM business_campaign_jobs j JOIN business_campaigns c ON c.id=j.campaign_id WHERE j.id=$1 AND j.status='processing' AND j.lease_token=$2 AND j.lease_until>clock_timestamp()",[job.id,job.lease_token]);
+  if(r.rowCount===1&&!r.rows[0]!.platform_enabled)return "paused";
   if(r.rowCount===1&&["queued","sending"].includes(r.rows[0]!.campaign_status))return "ready";
   const cancelled=await this.pool.query("UPDATE business_campaign_jobs j SET status='cancelled',skip_reason='campaign_cancelled',completed_at=now(),lease_until=NULL,lease_token=NULL,updated_at=now() FROM business_campaigns c WHERE j.id=$1 AND j.campaign_id=c.id AND j.status='processing' AND j.lease_token=$2 AND c.status='cancelled' RETURNING j.id",[job.id,job.lease_token]);
   return cancelled.rowCount===1?"cancelled":"stale";
  }
+ async releasePausedJob(job:CampaignJob):Promise<void>{
+  const client=await this.pool.connect();
+  try{
+   await client.query("BEGIN");
+   const released=await client.query<{business_account_id:string}>("UPDATE business_campaign_jobs SET status='queued',available_at=now(),lease_until=NULL,lease_token=NULL,updated_at=now() WHERE id=$1 AND status='processing' AND lease_token=$2 RETURNING business_account_id",[job.id,job.lease_token]);
+   if(released.rowCount===1)await client.query("UPDATE business_campaign_dispatch_limits SET tokens=LEAST(capacity,tokens+1),refilled_at=clock_timestamp(),updated_at=now() WHERE business_account_id=$1",[released.rows[0]!.business_account_id]);
+   await client.query("COMMIT");
+  }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+ }
  async claimJobs(limit=20,leaseMs=60000):Promise<CampaignJob[]>{
   if(!Number.isSafeInteger(limit)||limit<1||limit>100||!Number.isSafeInteger(leaseMs)||leaseMs<1000||leaseMs>120000)throw new CampaignError("invalid");
   // Lock and spend a shared per-business token; one job per claim prevents batch bypass.
-  const r=await this.pool.query<CampaignJob>("WITH candidate AS (SELECT j.id,j.campaign_id,j.business_account_id,LEAST(l.capacity,l.tokens+GREATEST(0,EXTRACT(EPOCH FROM (clock_timestamp()-l.refilled_at))*l.refill_per_second)) AS available_tokens FROM business_campaign_jobs j JOIN business_campaigns c ON c.id=j.campaign_id JOIN business_campaign_dispatch_limits l ON l.business_account_id=j.business_account_id WHERE c.status IN ('queued','sending') AND j.available_at<=now() AND (j.status='queued' OR (j.status='processing' AND j.lease_until<now())) AND LEAST(l.capacity,l.tokens+GREATEST(0,EXTRACT(EPOCH FROM (clock_timestamp()-l.refilled_at))*l.refill_per_second))>=1 ORDER BY j.created_at,j.id FOR UPDATE OF j,l SKIP LOCKED LIMIT 1), claimed AS (UPDATE business_campaign_jobs j SET status='processing',attempt_count=j.attempt_count+1,lease_until=now()+($1*interval '1 millisecond'),lease_token=gen_random_uuid()::text,updated_at=now() FROM candidate x JOIN business_campaigns c ON c.id=x.campaign_id WHERE j.id=x.id RETURNING j.id,j.campaign_id,j.business_account_id,j.recipient_id,j.conversation_id,c.body,j.status,j.operation_key,j.attempt_count,j.lease_token), spent AS (UPDATE business_campaign_dispatch_limits l SET tokens=x.available_tokens-1,refilled_at=clock_timestamp(),updated_at=now() FROM candidate x WHERE l.business_account_id=x.business_account_id RETURNING l.business_account_id) SELECT * FROM claimed",[leaseMs]);
+  const r=await this.pool.query<CampaignJob>("WITH candidate AS (SELECT j.id,j.campaign_id,j.business_account_id,LEAST(l.capacity,l.tokens+GREATEST(0,EXTRACT(EPOCH FROM (clock_timestamp()-l.refilled_at))*l.refill_per_second)) AS available_tokens FROM business_campaign_jobs j JOIN business_campaigns c ON c.id=j.campaign_id JOIN business_campaign_dispatch_limits l ON l.business_account_id=j.business_account_id WHERE c.status IN ('queued','sending') AND j.available_at<=now() AND (j.status='queued' OR (j.status='processing' AND j.lease_until<now())) AND LEAST(l.capacity,l.tokens+GREATEST(0,EXTRACT(EPOCH FROM (clock_timestamp()-l.refilled_at))*l.refill_per_second))>=1 AND EXISTS(SELECT 1 FROM platform_dispatch_controls p WHERE p.singleton=TRUE AND p.campaigns_enabled=TRUE) ORDER BY j.created_at,j.id FOR UPDATE OF j,l SKIP LOCKED LIMIT 1), claimed AS (UPDATE business_campaign_jobs j SET status='processing',attempt_count=j.attempt_count+1,lease_until=now()+($1*interval '1 millisecond'),lease_token=gen_random_uuid()::text,updated_at=now() FROM candidate x JOIN business_campaigns c ON c.id=x.campaign_id WHERE j.id=x.id RETURNING j.id,j.campaign_id,j.business_account_id,j.recipient_id,j.conversation_id,c.body,j.status,j.operation_key,j.attempt_count,j.lease_token), spent AS (UPDATE business_campaign_dispatch_limits l SET tokens=x.available_tokens-1,refilled_at=clock_timestamp(),updated_at=now() FROM candidate x WHERE l.business_account_id=x.business_account_id RETURNING l.business_account_id) SELECT * FROM claimed",[leaseMs]);
   const campaignIds=[...new Set(r.rows.map(job=>job.campaign_id))];
   if(campaignIds.length)await this.pool.query("UPDATE business_campaigns SET status='sending',updated_at=now() WHERE id=ANY($1::text[]) AND status='queued'",[campaignIds]);
   return r.rows;
@@ -123,11 +133,12 @@ export class CampaignStore {
   const jobs=await this.claimJobs(limit,60000);let submitted=0,skipped=0,retried=0,failed=0;
   for(const job of jobs){
    try{
-    const dispatchState=await this.mayDispatch(job);if(dispatchState!=="ready"){if(dispatchState==="cancelled")skipped++;continue;}
+    const dispatchState=await this.mayDispatch(job);if(dispatchState==="paused"){await this.releasePausedJob(job);continue;}if(dispatchState!=="ready"){if(dispatchState==="cancelled")skipped++;continue;}
     const message=await store.send(job.business_account_id,job.conversation_id,job.operation_key,job.body,null,null,"business_offer");
     await this.attachMessage(job.id,job.lease_token,message.message_id);submitted++;
    }catch(error){
-    if(error instanceof ForbiddenError){
+    if(error instanceof DispatchPausedError){await this.releasePausedJob(job);}
+    else if(error instanceof ForbiddenError){
      const r=await this.pool.query("UPDATE business_campaign_jobs j SET status=CASE WHEN EXISTS(SELECT 1 FROM business_campaigns c WHERE c.id=j.campaign_id AND c.status='cancelled') THEN 'cancelled' ELSE 'skipped' END,skip_reason=CASE WHEN EXISTS(SELECT 1 FROM business_campaigns c WHERE c.id=j.campaign_id AND c.status='cancelled') THEN 'campaign_cancelled' ELSE 'consent_or_contact_not_eligible' END,completed_at=now(),lease_until=NULL,lease_token=NULL,updated_at=now() WHERE j.id=$1 AND j.status='processing' AND j.lease_token=$2 AND j.lease_until>clock_timestamp()",[job.id,job.lease_token]);
      if(r.rowCount===1)skipped++;
     }else{
