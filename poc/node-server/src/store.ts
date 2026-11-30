@@ -484,12 +484,20 @@ export class Store {
   }
 
   async runWorker(signal:AbortSignal) {
+    const batchSize=40;
+    const concurrency=4;
+    const leaseMs=30000;
     while(!signal.aborted) {
       try {
-        const items=await this.claim();
-        for(const item of items) {
-          try { await this.dispatch(item); }
-          catch(e) { await this.retry(item,e); }
+        const items=await this.claim(batchSize,leaseMs);
+        for(let offset=0;offset<items.length;offset+=concurrency) {
+          const batch=items.slice(offset,offset+concurrency);
+          const results=await Promise.allSettled(batch.map(async item=>{
+            try { await this.dispatch(item); }
+            catch(e) { await this.retry(item,e); }
+          }));
+          const failed=results.find(result=>result.status==="rejected");
+          if(failed?.status==="rejected") throw failed.reason;
         }
       } catch { /* transient database failure; retry on next poll */ }
       await new Promise(resolve=>setTimeout(resolve,250));

@@ -337,3 +337,28 @@ test("queued business offers are cancelled when consent or the master preference
  assert.equal(optedOutState.rows[0]!.state,"cancelled");
  assert.equal(optedOutState.rows[0]!.last_error,"business_offer_preference_disabled");
 });
+
+test("delivery worker drains claimed outbox batches with bounded parallel dispatch",async()=>{
+ await pool.query("TRUNCATE delivery_receipts,recipient_inbox,delivery_outbox,messages,conversation_counters CASCADE");
+ const sends=await Promise.all(Array.from({length:40},(_,i)=>
+  store.send("alice","room-a",`parallel-dispatch-${i}`,`payload-${i}`)
+ ));
+ assert.equal(new Set(sends.map(x=>x.message_id)).size,40);
+ const abort=new AbortController();
+ const worker=store.runWorker(abort.signal);
+ const deadline=Date.now()+10000;
+ let completed=0;
+ while(Date.now()<deadline) {
+  const result=await pool.query<{count:string}>(
+   "SELECT count(*)::text AS count FROM delivery_outbox WHERE state='completed'"
+  );
+  completed=Number(result.rows[0]!.count);
+  if(completed===40)break;
+  await new Promise(resolve=>setTimeout(resolve,25));
+ }
+ abort.abort();
+ await worker;
+ assert.equal(completed,40,"worker should deliver all 40 rows within ten seconds");
+ const inbox=await pool.query("SELECT count(*)::int AS n FROM recipient_inbox WHERE recipient_id='bob'");
+ assert.equal(inbox.rows[0]!.n,40);
+});
