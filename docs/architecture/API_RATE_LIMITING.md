@@ -4,7 +4,7 @@
 
 ## Enforcement
 
-Every request under `/v1/*` consumes a PostgreSQL-backed token bucket. The bucket row is updated atomically with `INSERT ... ON CONFLICT DO UPDATE`; concurrent server processes therefore share the same budget rather than keeping independent in-memory counters. Bucket identifiers are SHA-256 digests.
+Every request under `/v1/*` consumes a PostgreSQL-backed token bucket. The bucket row is updated atomically with `INSERT ... ON CONFLICT DO UPDATE`; concurrent server processes therefore share the same budget rather than keeping independent in-memory counters. Bucket identifiers are keyed HMAC-SHA-256 digests.
 
 | Request class | Key scope | Burst capacity | Refill |
 |---|---|---:|---:|
@@ -14,6 +14,7 @@ Every request under `/v1/*` consumes a PostgreSQL-backed token bucket. The bucke
 | Message send and forward | Account ID, separate bucket | 30 | 1 request/sec |
 
 - A denied request returns HTTP 429, a `Retry-After` header and a machine-readable retry delay.
+- Set `RATE_LIMIT_HASH_SECRET` to the same high-entropy secret on every application instance. If omitted, the PoC derives the HMAC key from `DATABASE_URL`; production deployments should set a dedicated secret and rotate it deliberately because rotation resets bucket identity.
 - If the limiter cannot reach PostgreSQL, the request fails closed with HTTP 503. It is not silently allowed.
 - `GET /healthz` is exempt so orchestration can still inspect process health.
 - Old bucket rows are opportunistically pruned after 256 consume operations; the cleanup is not part of the decision path.
