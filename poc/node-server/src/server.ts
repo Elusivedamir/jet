@@ -114,6 +114,23 @@ const server=createServer(async(req,res)=>{
        !await enforceRateLimit(res,"account:channel-create:"+user,3,1/300))return;
     if(req.method==="POST" && url.pathname==="/v1/business/campaigns" &&
        !await enforceRateLimit(res,"account:campaign-draft:"+user,5,1/60))return;
+    // Costly discovery and fan-out operations have narrower account-scoped budgets.
+    if(req.method==="GET" && url.pathname==="/v1/users/search" &&
+       !await enforceRateLimit(res,"account:user-search:"+user,20,1/3))return;
+    if(req.method==="GET" && url.pathname==="/v1/channels/search" &&
+       !await enforceRateLimit(res,"account:channel-search:"+user,30,1/2))return;
+    if(req.method==="GET" && /^\/v1\/conversations\/[^/]+\/search$/.test(url.pathname) &&
+       !await enforceRateLimit(res,"account:message-search:"+user,30,1/2))return;
+    if(req.method==="POST" && /^\/v1\/conversations\/[^/]+\/members$/.test(url.pathname) &&
+       !await enforceRateLimit(res,"account:group-member-add:"+user,5,1/60))return;
+    if(req.method==="POST" && /^\/v1\/channels\/[^/]+\/admins$/.test(url.pathname) &&
+       !await enforceRateLimit(res,"account:channel-admin-add:"+user,5,1/60))return;
+    if(req.method==="POST" && /^\/v1\/channels\/[^/]+\/join$/.test(url.pathname) &&
+       !await enforceRateLimit(res,"account:channel-join:"+user,10,1/30))return;
+    if(req.method==="POST" && /^\/v1\/business\/customers\/[^/]+\/notes$/.test(url.pathname) &&
+       !await enforceRateLimit(res,"account:crm-note-create:"+user,30,1/10))return;
+    if((req.method==="POST" || req.method==="DELETE") && /^\/v1\/messages\/[^/]+\/reactions$/.test(url.pathname) &&
+       !await enforceRateLimit(res,"account:message-reaction:"+user,60,1))return;
     if(req.method==="GET" && url.pathname==="/v1/me") {
       const me=await auth.me(user);
       if(!me){json(res,401,{error:"authentication required"});return;}
