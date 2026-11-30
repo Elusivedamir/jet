@@ -106,6 +106,14 @@ const server=createServer(async(req,res)=>{
        (url.pathname.startsWith("/v1/messages/") && url.pathname.endsWith("/forward") && url.pathname.split("/").length===5))) {
       if(!await enforceRateLimit(res,"account:message-write:"+user,30,1))return;
     }
+    if(req.method==="POST" && url.pathname==="/v1/contacts/requests" &&
+       !await enforceRateLimit(res,"account:contact-request:"+user,5,1/60))return;
+    if(req.method==="POST" && url.pathname==="/v1/conversations/groups" &&
+       !await enforceRateLimit(res,"account:group-create:"+user,5,1/60))return;
+    if(req.method==="POST" && url.pathname==="/v1/channels" &&
+       !await enforceRateLimit(res,"account:channel-create:"+user,3,1/300))return;
+    if(req.method==="POST" && url.pathname==="/v1/business/campaigns" &&
+       !await enforceRateLimit(res,"account:campaign-draft:"+user,5,1/60))return;
     if(req.method==="GET" && url.pathname==="/v1/me") {
       const me=await auth.me(user);
       if(!me){json(res,401,{error:"authentication required"});return;}
