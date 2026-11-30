@@ -61,7 +61,7 @@ test("denied requests cannot count the same elapsed refill interval twice",async
  assert.ok(secondDenied.remainingTokens<0.7);
 });
 
-test("rate limit keys are stored as SHA-256 digests, not raw account or IP identifiers",async()=>{
+test("rate limit keys are stored as keyed HMAC-SHA-256 digests, not raw account or IP identifiers",async()=>{
  const key="private-identity:"+randomBytes(12).toString("hex");
  await limits.consume(key,3,1);
  const result=await pool.query<{bucket_key:string}>(
