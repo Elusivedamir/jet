@@ -45,6 +45,22 @@ test("shared token bucket refills and retains fractional credit after a denied r
  assert.ok(fractional.remainingTokens<1);
 });
 
+test("denied requests cannot count the same elapsed refill interval twice",async()=>{
+ const key="no-double-refill:"+randomBytes(12).toString("hex");
+ await limits.consume(key,1,1);
+ const hash=createHash("sha256").update(key,"utf8").digest("hex");
+ await pool.query(
+  "UPDATE api_rate_limit_buckets SET tokens=0,refilled_at=clock_timestamp()-interval '500 milliseconds' WHERE bucket_key=$1",
+  [hash]
+ );
+ const firstDenied=await limits.consume(key,1,1);
+ assert.equal(firstDenied.allowed,false);
+ assert.ok(firstDenied.remainingTokens>=0.4 && firstDenied.remainingTokens<0.7);
+ const secondDenied=await limits.consume(key,1,1);
+ assert.equal(secondDenied.allowed,false);
+ assert.ok(secondDenied.remainingTokens<0.7);
+});
+
 test("rate limit keys are stored as SHA-256 digests, not raw account or IP identifiers",async()=>{
  const key="private-identity:"+randomBytes(12).toString("hex");
  await limits.consume(key,3,1);
