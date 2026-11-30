@@ -1,3 +1,15 @@
+-- Shared, hashed-key API token buckets; all application instances coordinate through PostgreSQL.
+CREATE TABLE IF NOT EXISTS api_rate_limit_buckets (
+ bucket_key TEXT PRIMARY KEY CHECK(char_length(bucket_key)=64),
+ tokens NUMERIC(14,6) NOT NULL CHECK(tokens>=0),
+ capacity NUMERIC(14,6) NOT NULL CHECK(capacity>=1),
+ refill_per_second NUMERIC(14,6) NOT NULL CHECK(refill_per_second>0),
+ refilled_at TIMESTAMPTZ NOT NULL,
+ updated_at TIMESTAMPTZ NOT NULL,
+ last_allowed BOOLEAN NOT NULL DEFAULT TRUE
+);
+CREATE INDEX IF NOT EXISTS api_rate_limit_buckets_updated_idx ON api_rate_limit_buckets(updated_at);
+
 CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
   username TEXT NOT NULL UNIQUE CHECK (username = lower(username)),
