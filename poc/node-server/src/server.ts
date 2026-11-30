@@ -8,6 +8,7 @@ import { ChannelsStore, ChannelError } from "./channels.js";
 import { CrmStore, CrmError } from "./crm.js";
 import { ConsentStore, ConsentError } from "./consent.js";
 import { CampaignStore, CampaignError } from "./campaigns.js";
+import { RateLimitStore } from "./rate-limit.js";
 
 const pool = new Pool({connectionString:process.env.DATABASE_URL});
 const store = new Store(pool);
@@ -17,6 +18,7 @@ const channels = new ChannelsStore(pool);
 const crm = new CrmStore(pool);
 const consent = new ConsentStore(pool);
 const campaigns = new CampaignStore(pool);
+const rateLimits = new RateLimitStore(pool);
 const schema = await (await import("node:fs/promises")).readFile(new URL("../schema.sql",import.meta.url),"utf8");
 for (const statement of schema.split(";").map(s=>s.trim()).filter(Boolean)) await pool.query(statement);
 const abort = new AbortController();
@@ -61,10 +63,30 @@ function requiredString(input:Record<string,unknown>,key:string,max:number):stri
   if(typeof value!=="string"||value.length<1||value.length>max)throw new InvalidRequestError();
   return value;
 }
+async function enforceRateLimit(res:ServerResponse,key:string,capacity:number,refillPerSecond:number):Promise<boolean> {
+  try {
+    const result=await rateLimits.consume(key,capacity,refillPerSecond);
+    if(result.allowed)return true;
+    res.writeHead(429,{"content-type":"application/json","cache-control":"no-store","retry-after":String(result.retryAfterSeconds)});
+    res.end(JSON.stringify({error:"rate limit exceeded",retry_after_seconds:result.retryAfterSeconds}));
+    return false;
+  } catch {
+    // Fail closed: an unavailable shared limiter must not silently disable abuse controls.
+    json(res,503,{error:"temporarily unavailable"});
+    return false;
+  }
+}
 const server=createServer(async(req,res)=>{
   try {
     const url=new URL(req.url??"/","http://localhost");
     if(req.method==="GET" && url.pathname==="/healthz"){res.writeHead(204);res.end();return;}
+    if(url.pathname.startsWith("/v1/")) {
+      // Use the transport peer address only. Forwarded headers are untrusted until
+      // an explicit trusted-proxy deployment contract exists.
+      const peer=req.socket.remoteAddress??"unknown";
+      const authRoute=url.pathname==="/v1/auth/register" || url.pathname==="/v1/auth/login";
+      if(!await enforceRateLimit(res,"ip:"+(authRoute?"auth":"api")+":"+peer,authRoute?10:300,authRoute?0.1:10))return;
+    }
 
     if(req.method==="POST" && url.pathname==="/v1/auth/register") {
       const input=await body(req);
@@ -79,6 +101,11 @@ const server=createServer(async(req,res)=>{
 
     const user=await account(req);
     if(!user){json(res,401,{error:"authentication required"});return;}
+    if(!await enforceRateLimit(res,"account:"+user,120,2))return;
+    if(req.method==="POST" && (/^\\/v1\\/conversations\\/[^/]+\\/messages$/.test(url.pathname) ||
+       /^\\/v1\\/messages\\/[^/]+\\/forward$/.test(url.pathname))) {
+      if(!await enforceRateLimit(res,"account:message-write:"+user,30,1))return;
+    }
     if(req.method==="GET" && url.pathname==="/v1/me") {
       const me=await auth.me(user);
       if(!me){json(res,401,{error:"authentication required"});return;}
