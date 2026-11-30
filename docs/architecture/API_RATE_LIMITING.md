@@ -17,7 +17,7 @@ Every request under `/v1/*` consumes a PostgreSQL-backed token bucket. The bucke
 | Campaign draft creation | Account ID, route-specific bucket | 5 | 1 request/minute |
 
 - A denied request returns HTTP 429, a `Retry-After` header and a machine-readable retry delay.
-- Set `RATE_LIMIT_HASH_SECRET` to the same high-entropy secret on every application instance. If omitted, the PoC derives the HMAC key from `DATABASE_URL`; production deployments should set a dedicated secret and rotate it deliberately because rotation resets bucket identity.
+- Set `RATE_LIMIT_HASH_SECRET` to the same high-entropy secret on every application instance. Outside production, if omitted, the PoC derives the HMAC key from `DATABASE_URL`; production startup fails unless `RATE_LIMIT_HASH_SECRET` is set to at least 32 bytes. Keep the same secret on every instance and rotate it deliberately because rotation resets bucket identity.
 - If the limiter cannot reach PostgreSQL, the request fails closed with HTTP 503. It is not silently allowed.
 - `GET /healthz` is exempt so orchestration can still inspect process health.
 - Old bucket rows are opportunistically pruned after 256 consume operations; the cleanup is not part of the decision path.
