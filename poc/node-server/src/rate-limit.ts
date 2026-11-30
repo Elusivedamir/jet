@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import type { Pool as PoolType } from "pg";
 
 export type RateLimitResult = {
@@ -8,7 +8,8 @@ export type RateLimitResult = {
 };
 
 function digest(value:string):string {
-  return createHash("sha256").update(value,"utf8").digest("hex");
+  const secret=process.env.RATE_LIMIT_HASH_SECRET??process.env.DATABASE_URL??"jetson-rate-limit-development-only";
+  return createHmac("sha256",secret).update(value,"utf8").digest("hex");
 }
 
 export class RateLimitStore {
