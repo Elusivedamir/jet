@@ -77,6 +77,31 @@ jobs:
             "http://127.0.0.1:8083/v1/conversations/any-room/messages?after=0")
           test "$status" = "401"
           grep -q '"authentication required"' /tmp/jet-node-auth-guard-response.json
+          # Exercise the actual HTTP middleware: six contact-request mutations must
+          # hit the account-scoped burst limit of five and return Retry-After.
+          suffix="$(date +%s%N)"
+          main_json=$(curl -sS -X POST http://127.0.0.1:8083/v1/auth/register \
+            -H 'content-type: application/json' \
+            --data "{\"username\":\"ratelimit_${suffix}\",\"password\":\"test-password-123\",\"display_name\":\"Rate Limit Test\"}")
+          token=$(printf '%s' "$main_json" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).access_token')
+          target_json=$(curl -sS -X POST http://127.0.0.1:8083/v1/auth/register \
+            -H 'content-type: application/json' \
+            --data "{\"username\":\"target_${suffix}\",\"password\":\"test-password-123\",\"display_name\":\"Target Test\"}")
+          test -n "$token"
+          test -n "$(printf '%s' "$target_json" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).account.id')"
+          for attempt in 1 2 3 4 5; do
+            status=$(curl -sS -o /tmp/jet-node-rate-limit-response.json -w "%{http_code}" \
+              -X POST http://127.0.0.1:8083/v1/contacts/requests \
+              -H "Authorization: Bearer $token" -H 'content-type: application/json' \
+              --data "{\"username\":\"target_${suffix}\"}")
+            test "$status" != "429"
+          done
+          status=$(curl -sS -D /tmp/jet-node-rate-limit-headers.txt -o /tmp/jet-node-rate-limit-response.json -w "%{http_code}" \
+            -X POST http://127.0.0.1:8083/v1/contacts/requests \
+            -H "Authorization: Bearer $token" -H 'content-type: application/json' \
+            --data "{\"username\":\"target_${suffix}\"}")
+          test "$status" = "429"
+          grep -qi '^retry-after: [1-9]' /tmp/jet-node-rate-limit-headers.txt
       - name: Hard crash/restart, shared contract and benchmark
         env:
           PORT: "8081"
