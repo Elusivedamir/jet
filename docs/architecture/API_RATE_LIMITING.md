@@ -15,6 +15,12 @@ Every request under `/v1/*` consumes a PostgreSQL-backed token bucket. The bucke
 | Contact requests and group creation | Account ID, route-specific bucket | 5 | 1 request/minute |
 | Channel creation | Account ID, route-specific bucket | 3 | 1 request/5 minutes |
 | Campaign draft creation | Account ID, route-specific bucket | 5 | 1 request/minute |
+| User search | Account ID, route-specific bucket | 20 | 1 request/3 seconds |
+| Channel and message search | Account ID, route-specific bucket | 30 | 1 request/2 seconds |
+| Group-member and channel-admin additions | Account ID, route-specific bucket | 5 | 1 request/minute |
+| Channel joins | Account ID, route-specific bucket | 10 | 1 request/30 seconds |
+| CRM note creation | Account ID, route-specific bucket | 30 | 1 request/10 seconds |
+| Message reactions | Account ID, route-specific bucket | 60 | 1 request/second |
 
 - A denied request returns HTTP 429, a `Retry-After` header and a machine-readable retry delay.
 - Set `RATE_LIMIT_HASH_SECRET` to the same high-entropy secret on every application instance. Outside production, if omitted, the PoC derives the HMAC key from `DATABASE_URL`; production startup fails unless `RATE_LIMIT_HASH_SECRET` is set to at least 32 bytes. Keep the same secret on every instance and rotate it deliberately because rotation resets bucket identity.
@@ -25,10 +31,10 @@ Every request under `/v1/*` consumes a PostgreSQL-backed token bucket. The bucke
 
 ## Verification
 
-The Node test suite covers concurrent claims against one shared bucket, refill behavior including fractional token preservation after a denial, and hashed identifier storage. The integration CI remains the source of truth for the exact commit.
+The Node test suite covers concurrent claims against one shared bucket, refill behavior including fractional token preservation after a denial, and keyed HMAC identifier storage. The integration CI remains the source of truth for the exact commit.
 
 ## Explicit limitations / next controls
 
-This is static request shaping, not adaptive abuse detection. It does not yet include device reputation, account-age weighting, behavioral anomaly detection, per-route dynamic policies, CAPTCHA/challenges, moderation queues, spam-content classification, or automated sanctions. It also does not replace the per-username failed-login throttle in `auth_login_limits`.
+This is static request shaping, not adaptive abuse detection. It does not yet include device reputation, account-age weighting, behavioral anomaly detection, adaptive per-route policies, CAPTCHA/challenges, moderation queues, spam-content classification, or automated sanctions. It also does not replace the per-username failed-login throttle in `auth_login_limits`.
 
 Do not expose public campaign sending on the strength of this limiter alone. Billing/entitlement activation, explicit user confirmation, campaign scheduling, adaptive abuse controls, content moderation, alerting and operator response procedures remain prerequisites.
