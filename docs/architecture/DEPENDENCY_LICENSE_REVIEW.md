@@ -16,7 +16,7 @@ The follow-up POM excludes the default logging starter and adds Spring Boot's Lo
 
 ## Engineering follow-up
 
-1. Capture the complete dependency tree and SBOM component metadata for the exact current commit; confirm whether the three artifacts and license expressions remain identical to the earlier report.
+1. **Completed on run 46400038185:** captured the exact-head dependency tree and 41-component SBOM; confirmed that `jakarta.annotation-api` 2.1.1 remains the sole review-required component.
 2. Trace Logback to the Spring Boot default logging starter. Evaluate a supported alternative logging backend (for example, Spring Boot's Log4j2 starter) only after confirming license metadata, runtime behavior, startup logging and operational support.
 3. Trace `jakarta.annotation-api` to its introducing dependency. Determine whether it is required at runtime, compile time or only through optional framework integration. Do not exclude it until compilation, application startup and integration tests prove the exclusion safe.
 4. Regenerate the dependency lock, SBOM and license report after any dependency change. Review the complete transitive graph.
