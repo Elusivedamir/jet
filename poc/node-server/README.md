@@ -2,11 +2,11 @@
 
 **Status:** isolated research PoC for the owner-approved Node.js + TypeScript backend direction; not production code or production-ready.
 
-## Latest exact-head CI evidence
+## Latest completed CI evidence
 
-GitHub Actions run [46396768894](https://github.com/Elusivedamir/jet/actions/runs/46396768894), commit `29013df36f2605edf6cbbbb98ea3da5b1178e497`, passed the reproducible install, PostgreSQL integration suite (56/56 tests), direct executable build, production test-identity guard, hard crash/restart harness, dependency audit and Trivy scan. The shared API token-bucket tests passed, including concurrent claims and fractional refill accounting. The Node npm audit reported zero vulnerabilities across 25 dependencies.
+GitHub Actions run [46400038172](https://github.com/Elusivedamir/jet/actions/runs/46400038172), commit `abccbc2b6fe9bb1cdd41edadb8af36f80953ed22`, passed the reproducible install, PostgreSQL integration suite (56/56 tests), direct executable build, production test-identity guard, HTTP rate-limit checks, hard crash/restart harness, npm audit and Trivy scan. The shared API token-bucket tests passed, including concurrent claims and fractional refill accounting. The production-mode HTTP checks verified both account-scoped 429/Retry-After behavior and that changing `X-Forwarded-For` does not bypass the transport-peer IP bucket. npm audit reported zero vulnerabilities across 25 dependencies; Trivy reported zero vulnerabilities.
 
-The crash/restart harness passed all three recovery cases. Its separate 30-second, concurrency-16 soak recorded 10,161 successful requests (338.45 req/s), p50 31.095 ms, p95 140.486 ms, p99 223.026 ms and zero request errors. A separate three-round concurrent write probe recorded median 300.78 req/s. These are short, hosted-runner PoC measurements, not production capacity or SLO claims; the runner had four logical CPUs and PostgreSQL resource use is not included in the server RSS sample.
+The crash/restart harness passed all three recovery cases. Its separate 30-second, concurrency-16 soak recorded 18,855 successful requests (628.21 req/s), p50 17.507 ms, p95 74.101 ms, p99 114.24 ms and zero request errors. A separate three-round concurrent write probe recorded median 562.86 req/s. These are short, hosted-runner PoC measurements, not production capacity or SLO claims; the runner had four logical CPUs and PostgreSQL resource use is not included in the server RSS sample.
 
 
 ## Durable messaging contract
