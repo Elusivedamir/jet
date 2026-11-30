@@ -1,4 +1,4 @@
--- Shared, hashed-key API token buckets; all application instances coordinate through PostgreSQL.
+-- Shared hashed-key API token buckets used by all application instances through PostgreSQL.
 CREATE TABLE IF NOT EXISTS api_rate_limit_buckets (
  bucket_key TEXT PRIMARY KEY CHECK(char_length(bucket_key)=64),
  tokens NUMERIC(14,6) NOT NULL CHECK(tokens>=0),
