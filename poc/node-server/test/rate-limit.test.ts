@@ -16,7 +16,7 @@ after(async()=>pool.end());
 
 test("shared token bucket atomically limits concurrent requests across workers",async()=>{
  const key="concurrent:"+randomBytes(12).toString("hex");
- const results=await Promise.all(Array.from({length:24},()=>limits.consume(key,5,0.000001)));
+ const results=await Promise.all(Array.from({length:24},()=>new RateLimitStore(pool).consume(key,5,0.000001)));
  assert.equal(results.filter(x=>x.allowed).length,5);
  assert.equal(results.filter(x=>!x.allowed).length,19);
  assert.ok(results.filter(x=>!x.allowed).every(x=>x.retryAfterSeconds>=1));
