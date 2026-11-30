@@ -89,6 +89,19 @@ jobs:
             --data "{\"username\":\"tg${suffix}\",\"password\":\"test-password-123\",\"display_name\":\"Target Test\"}")
           test -n "$token"
           test -n "$(printf '%s' "$tgjson" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).account.id')"
+          # Forwarded headers must not let an unauthenticated caller rotate around
+          # the transport-peer IP budget.
+          ip_limited=0
+          for attempt in $(seq 1 15); do
+            status=$(curl -sS -D /tmp/jet-node-ip-limit-headers.txt -o /tmp/jet-node-ip-limit-response.json -w "%{http_code}" \
+              -X POST http://127.0.0.1:8083/v1/auth/login \
+              -H 'content-type: application/json' -H "X-Forwarded-For: 203.0.113.$attempt" \
+              --data "{\"username\":\"miss_${suffix}_${attempt}\",\"password\":\"test-password-123\"}")
+            if [ "$status" = "429" ]; then ip_limited=1; break; fi
+            test "$status" = "401"
+          done
+          test "$ip_limited" = "1"
+          grep -qi '^retry-after: [1-9]' /tmp/jet-node-ip-limit-headers.txt
           for attempt in 1 2 3 4 5; do
             status=$(curl -sS -o /tmp/jet-node-rate-limit-response.json -w "%{http_code}" \
               -X POST http://127.0.0.1:8083/v1/contacts/requests \
