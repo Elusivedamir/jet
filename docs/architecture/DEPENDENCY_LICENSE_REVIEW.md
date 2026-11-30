@@ -1,12 +1,12 @@
 # Kotlin PoC dependency license review
 
-**Latest evidence:** GitHub Actions run 46132684140, commit `f6a06148223c418d2d7901ecaaea6e4baa83f5fc`, artifact `kotlin-message-poc-evidence` (artifact ID 15258795265). The latest SBOM has 41 components; the conservative policy gate identifies one remaining review-required component. Kotlin compilation, PostgreSQL integration tests and the hard crash/restart harness completed successfully; Trivy passed. The run is not green because the explicit license review gate remains unresolved.
+**Latest evidence:** GitHub Actions run [46267002478](https://github.com/Elusivedamir/jet/actions/runs/46267002478), commit `bbae81c96b74de8bb7eca853b2d7b808d452c50a`, artifact `kotlin-message-poc-evidence` (artifact ID `15312845792`). The exact-head SBOM has 41 components; the CycloneDX policy report confirms one review-required component: `jakarta.annotation-api` 2.1.1 with EPL-2.0 / GPL-2.0-with-classpath-exception. The hard crash/restart artifact reports all three recovery cases passed. The workflow is red only at the conservative license-policy gate; do not treat this as legal approval.
 
 ## Current result
 
 On the latest exact-head run, Kotlin compilation, PostgreSQL integration tests, dependency lock, hard crash/restart harness, third-party inventory, CycloneDX SBOM and Trivy all passed. The conservative CycloneDX license-policy gate still fails because one required dependency needs legal/product review.
 
-The latest run's CI step confirms that the policy check failed after generating a 41-component CycloneDX SBOM (`review_required_count: 1`). The earlier component-level report and current dependency declaration identify the remaining `jakarta.annotation-api` 2.1.1 runtime dependency (EPL-2.0 / GPL-2.0-with-classpath-exception) as requiring explicit review. The previous Logback findings have been removed by the Log4j2 migration:
+The exact-head artifact from run `46267002478` confirms that the policy check failed after generating a 41-component CycloneDX SBOM (`review_required_count: 1`). Its component-level report identifies `jakarta.annotation-api` 2.1.1 (EPL-2.0 / GPL-2.0-with-classpath-exception) as requiring explicit review. The previous Logback findings have been removed by the Log4j2 migration:
 
 | Component | Version | SBOM license declarations | Decision |
 |---|---:|---|---|
