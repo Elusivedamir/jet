@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { createHash, randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import pg from "pg";
 const {Pool}=pg;
 import {RateLimitStore} from "../src/rate-limit.js";
@@ -22,7 +22,7 @@ test("shared token bucket atomically limits concurrent requests across workers",
  assert.ok(results.filter(x=>!x.allowed).every(x=>x.retryAfterSeconds>=1));
  const stored=await pool.query<{tokens:string;bucket_key:string}>(
   "SELECT tokens,bucket_key FROM api_rate_limit_buckets WHERE bucket_key=$1",
-  [createHash("sha256").update(key,"utf8").digest("hex")]
+  [createHmac("sha256",process.env.RATE_LIMIT_HASH_SECRET??process.env.DATABASE_URL??"jetson-rate-limit-development-only").update(key,"utf8").digest("hex")]
  );
  assert.equal(stored.rowCount,1);
  assert.ok(Number(stored.rows[0]!.tokens)>=0);
@@ -38,7 +38,7 @@ test("shared token bucket refills and retains fractional credit after a denied r
  assert.ok(denied.retryAfterSeconds>=1);
  await pool.query(
   "UPDATE api_rate_limit_buckets SET tokens=0.5,refilled_at=clock_timestamp()-interval '500 milliseconds' WHERE bucket_key=$1",
-  [createHash("sha256").update(key,"utf8").digest("hex")]
+  [createHmac("sha256",process.env.RATE_LIMIT_HASH_SECRET??process.env.DATABASE_URL??"jetson-rate-limit-development-only").update(key,"utf8").digest("hex")]
  );
  const fractional=await limits.consume(key,1,1);
  assert.equal(fractional.allowed,true);
@@ -48,7 +48,7 @@ test("shared token bucket refills and retains fractional credit after a denied r
 test("denied requests cannot count the same elapsed refill interval twice",async()=>{
  const key="no-double-refill:"+randomBytes(12).toString("hex");
  await limits.consume(key,1,1);
- const hash=createHash("sha256").update(key,"utf8").digest("hex");
+ const hash=createHmac("sha256",process.env.RATE_LIMIT_HASH_SECRET??process.env.DATABASE_URL??"jetson-rate-limit-development-only").update(key,"utf8").digest("hex");
  await pool.query(
   "UPDATE api_rate_limit_buckets SET tokens=0,refilled_at=clock_timestamp()-interval '500 milliseconds' WHERE bucket_key=$1",
   [hash]
@@ -66,7 +66,7 @@ test("rate limit keys are stored as SHA-256 digests, not raw account or IP ident
  await limits.consume(key,3,1);
  const result=await pool.query<{bucket_key:string}>(
   "SELECT bucket_key FROM api_rate_limit_buckets WHERE bucket_key=$1",
-  [createHash("sha256").update(key,"utf8").digest("hex")]
+  [createHmac("sha256",process.env.RATE_LIMIT_HASH_SECRET??process.env.DATABASE_URL??"jetson-rate-limit-development-only").update(key,"utf8").digest("hex")]
  );
  assert.equal(result.rowCount,1);
  assert.notEqual(result.rows[0]!.bucket_key,key);
