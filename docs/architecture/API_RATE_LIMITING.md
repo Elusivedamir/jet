@@ -20,6 +20,11 @@ Every request under `/v1/*` consumes a PostgreSQL-backed token bucket. The bucke
 | Group-member and channel-admin additions | Account ID, route-specific bucket | 5 | 1 request/minute |
 | Channel joins | Account ID, route-specific bucket | 10 | 1 request/30 seconds |
 | CRM note creation | Account ID, route-specific bucket | 30 | 1 request/10 seconds |
+| CRM customer create / note create | Account ID, route-specific bucket | 30 | 1 request/10 seconds |
+| CRM customer status update | Account ID, route-specific bucket | 60 | 1 request/second |
+| Contact-request responses | Account ID, route-specific bucket | 20 | 1 request/3 seconds |
+| Group/channel membership changes | Account ID, route-specific bucket | 10 | 1 request/10 seconds |
+| Conversation pin changes | Account ID, route-specific bucket | 20 | 1 request/5 seconds |
 | Message reactions | Account ID, route-specific bucket | 60 | 1 request/second |
 
 - A denied request returns HTTP 429, a `Retry-After` header and a machine-readable retry delay.
