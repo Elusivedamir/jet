@@ -84,11 +84,11 @@ jobs:
             -H 'content-type: application/json' \
             --data "{\"username\":\"rl${suffix}\",\"password\":\"test-password-123\",\"display_name\":\"Rate Limit Test\"}")
           token=$(printf '%s' "$main_json" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).access_token')
-          tgjson=$(curl -sS -X POST http://127.0.0.1:8083/v1/auth/register \
+          targetResponse=$(curl -sS -X POST http://127.0.0.1:8083/v1/auth/register \
             -H 'content-type: application/json' \
             --data "{\"username\":\"tg${suffix}\",\"password\":\"test-password-123\",\"display_name\":\"Target Test\"}")
           test -n "$token"
-          test -n "$(printf '%s' "$tgjson" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).account.id')"
+          test -n "$(printf '%s' "$targetResponse" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).account.id')"
           # Forwarded headers must not let an unauthenticated caller rotate around
           # the transport-peer IP budget.
           ip_limited=0
