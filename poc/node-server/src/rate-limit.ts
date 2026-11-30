@@ -8,8 +8,12 @@ export type RateLimitResult = {
 };
 
 function digest(value:string):string {
-  const secret=process.env.RATE_LIMIT_HASH_SECRET??process.env.DATABASE_URL??"jetson-rate-limit-development-only";
-  return createHmac("sha256",secret).update(value,"utf8").digest("hex");
+  const secret=process.env.RATE_LIMIT_HASH_SECRET;
+  if(process.env.NODE_ENV==="production" && (!secret || Buffer.byteLength(secret,"utf8")<32)) {
+    throw new Error("RATE_LIMIT_HASH_SECRET must be set to at least 32 bytes in production");
+  }
+  const key=secret??process.env.DATABASE_URL??"jetson-rate-limit-development-only";
+  return createHmac("sha256",key).update(value,"utf8").digest("hex");
 }
 
 export class RateLimitStore {
