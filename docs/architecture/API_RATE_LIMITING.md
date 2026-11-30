@@ -12,6 +12,9 @@ Every request under `/v1/*` consumes a PostgreSQL-backed token bucket. The bucke
 | Other API requests, pre-authentication | Transport peer IP | 300 | 10 requests/sec |
 | Authenticated API requests | Account ID | 120 | 2 requests/sec |
 | Message send and forward | Account ID, separate bucket | 30 | 1 request/sec |
+| Contact requests and group creation | Account ID, route-specific bucket | 5 | 1 request/minute |
+| Channel creation | Account ID, route-specific bucket | 3 | 1 request/5 minutes |
+| Campaign draft creation | Account ID, route-specific bucket | 5 | 1 request/minute |
 
 - A denied request returns HTTP 429, a `Retry-After` header and a machine-readable retry delay.
 - Set `RATE_LIMIT_HASH_SECRET` to the same high-entropy secret on every application instance. If omitted, the PoC derives the HMAC key from `DATABASE_URL`; production deployments should set a dedicated secret and rotate it deliberately because rotation resets bucket identity.
