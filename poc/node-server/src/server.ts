@@ -19,6 +19,12 @@ const crm = new CrmStore(pool);
 const consent = new ConsentStore(pool);
 const campaigns = new CampaignStore(pool);
 const rateLimits = new RateLimitStore(pool);
+const testRateLimitScale = process.env.NODE_ENV === "test"
+  ? Number(process.env.JETSON_TEST_RATE_LIMIT_SCALE ?? "1")
+  : 1;
+if (!Number.isFinite(testRateLimitScale) || testRateLimitScale < 1 || testRateLimitScale > 10000) {
+  throw new Error("JETSON_TEST_RATE_LIMIT_SCALE must be between 1 and 10000");
+}
 const schema = await (await import("node:fs/promises")).readFile(new URL("../schema.sql",import.meta.url),"utf8");
 for (const statement of schema.split(";").map(s=>s.trim()).filter(Boolean)) await pool.query(statement);
 const abort = new AbortController();
@@ -65,7 +71,11 @@ function requiredString(input:Record<string,unknown>,key:string,max:number):stri
 }
 async function enforceRateLimit(res:ServerResponse,key:string,capacity:number,refillPerSecond:number):Promise<boolean> {
   try {
-    const result=await rateLimits.consume(key,capacity,refillPerSecond);
+    const result=await rateLimits.consume(
+      key,
+      capacity * testRateLimitScale,
+      refillPerSecond * testRateLimitScale
+    );
     if(result.allowed)return true;
     res.writeHead(429,{"content-type":"application/json","cache-control":"no-store","retry-after":String(result.retryAfterSeconds)});
     res.end(JSON.stringify({error:"rate limit exceeded",retry_after_seconds:result.retryAfterSeconds}));
