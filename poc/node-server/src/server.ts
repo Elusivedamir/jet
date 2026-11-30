@@ -150,6 +150,22 @@ const server=createServer(async(req,res)=>{
        !await enforceRateLimit(res,"account:crm-note-create:"+user,30,1/10))return;
     if((req.method==="POST" || req.method==="DELETE") && /^\/v1\/messages\/[^/]+\/reactions$/.test(url.pathname) &&
        !await enforceRateLimit(res,"account:message-reaction:"+user,60,1))return;
+    if(req.method==="POST" && url.pathname==="/v1/business/customers" &&
+       !await enforceRateLimit(res,"account:crm-customer-create:"+user,30,1/10))return;
+    if(req.method==="PATCH" && url.pathname.startsWith("/v1/business/customers/") &&
+       url.pathname.split("/").length===5 &&
+       !await enforceRateLimit(res,"account:crm-customer-update:"+user,60,1))return;
+    if(req.method==="POST" && url.pathname.startsWith("/v1/contacts/requests/") &&
+       (url.pathname.endsWith("/accept") || url.pathname.endsWith("/decline")) &&
+       !await enforceRateLimit(res,"account:contact-request-response:"+user,20,1/3))return;
+    if(req.method==="DELETE" &&
+       ((url.pathname.startsWith("/v1/conversations/") && (url.pathname.endsWith("/membership") || (url.pathname.split("/").length===6 && url.pathname.includes("/members/")))) ||
+        (url.pathname.startsWith("/v1/channels/") && url.pathname.endsWith("/membership"))) &&
+       !await enforceRateLimit(res,"account:membership-change:"+user,10,1/10))return;
+    if((req.method==="POST" && url.pathname.startsWith("/v1/conversations/") && url.pathname.endsWith("/pins")) ||
+       (req.method==="DELETE" && url.pathname.startsWith("/v1/conversations/") && url.pathname.includes("/pins/"))) {
+      if(!await enforceRateLimit(res,"account:conversation-pin:"+user,20,1/5))return;
+    }
     if(req.method==="GET" && url.pathname==="/v1/me") {
       const me=await auth.me(user);
       if(!me){json(res,401,{error:"authentication required"});return;}
