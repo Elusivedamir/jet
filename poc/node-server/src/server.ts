@@ -102,8 +102,8 @@ const server=createServer(async(req,res)=>{
     const user=await account(req);
     if(!user){json(res,401,{error:"authentication required"});return;}
     if(!await enforceRateLimit(res,"account:"+user,120,2))return;
-    if(req.method==="POST" && (/^\\/v1\\/conversations\\/[^/]+\\/messages$/.test(url.pathname) ||
-       /^\\/v1\\/messages\\/[^/]+\\/forward$/.test(url.pathname))) {
+    if(req.method==="POST" && ((url.pathname.startsWith("/v1/conversations/") && url.pathname.endsWith("/messages") && url.pathname.split("/").length===5) ||
+       (url.pathname.startsWith("/v1/messages/") && url.pathname.endsWith("/forward") && url.pathname.split("/").length===5))) {
       if(!await enforceRateLimit(res,"account:message-write:"+user,30,1))return;
     }
     if(req.method==="GET" && url.pathname==="/v1/me") {
