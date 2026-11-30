@@ -63,6 +63,7 @@ jobs:
           PORT: "8083"
           NODE_ENV: production
           JETSON_ALLOW_TEST_IDENTITY: "true"
+          RATE_LIMIT_HASH_SECRET: "jetson-ci-rate-limit-secret-32-bytes-minimum"
         run: |
           node dist/src/server.js > /tmp/jet-node-auth-guard.log 2>&1 &
           server_pid=$!
