@@ -1,12 +1,12 @@
 # Kotlin PoC dependency license review
 
-**Latest evidence:** GitHub Actions run [46396768905](https://github.com/Elusivedamir/jet/actions/runs/46396768905), commit `29013df36f2605edf6cbbbb98ea3da5b1178e497`, artifact `kotlin-message-poc-evidence` (artifact ID `15369600220`). The exact-head SBOM has 41 components; the CycloneDX policy report confirms one review-required component: `jakarta.annotation-api` 2.1.1 with EPL-2.0 / GPL-2.0-with-classpath-exception. All 8 PostgreSQL integration tests and all three hard crash/restart recovery cases passed. The workflow is red only at the conservative license-policy gate; do not treat this as legal approval.
+**Latest evidence:** GitHub Actions run [46400038185](https://github.com/Elusivedamir/jet/actions/runs/46400038185), commit `abccbc2b6fe9bb1cdd41edadb8af36f80953ed22`, artifact `kotlin-message-poc-evidence` (artifact ID `15369483808`). The exact-head SBOM has 41 components; the CycloneDX policy report confirms one review-required component: `jakarta.annotation-api` 2.1.1 with EPL-2.0 / GPL-2.0-with-classpath-exception. All 8 PostgreSQL integration tests and all three hard crash/restart recovery cases passed; the 30-second soak had zero request errors. Trivy reported zero vulnerabilities. The workflow is red only at the conservative license-policy gate; do not treat this as legal approval.
 
 ## Current result
 
-On exact-head run `46396768905`, Kotlin compilation, all 8 PostgreSQL integration tests, dependency lock, all three hard crash/restart cases, third-party inventory, CycloneDX SBOM generation and Trivy all passed. The conservative CycloneDX license-policy gate still fails because one required dependency needs legal/product review.
+On exact-head run `46400038185`, Kotlin compilation, all 8 PostgreSQL integration tests, dependency lock, all three hard crash/restart cases, third-party inventory, CycloneDX SBOM generation and Trivy all passed. The conservative CycloneDX license-policy gate still fails because one required dependency needs legal/product review.
 
-The exact-head artifact from run `46396768905` confirms that the policy check failed after generating a 41-component CycloneDX SBOM (`review_required_count: 1`). Its component-level report identifies `jakarta.annotation-api` 2.1.1 (EPL-2.0 / GPL-2.0-with-classpath-exception) as requiring explicit review. The previous Logback findings have been removed by the Log4j2 migration:
+The exact-head artifact from run `46400038185` confirms that the policy check failed after generating a 41-component CycloneDX SBOM (`review_required_count: 1`). Its component-level report identifies `jakarta.annotation-api` 2.1.1 (EPL-2.0 / GPL-2.0-with-classpath-exception) as requiring explicit review. The previous Logback findings have been removed by the Log4j2 migration:
 
 | Component | Version | SBOM license declarations | Decision |
 |---|---:|---|---|
