@@ -79,7 +79,7 @@ jobs:
           grep -q '"authentication required"' /tmp/jet-node-auth-guard-response.json
           # Exercise the actual HTTP middleware: six contact-request mutations must
           # hit the account-scoped burst limit of five and return Retry-After.
-          suffix="$(date +%s%N)"
+          suffix="$(date +%s)"
           main_json=$(curl -sS -X POST http://127.0.0.1:8083/v1/auth/register \
             -H 'content-type: application/json' \
             --data "{\"username\":\"ratelimit_${suffix}\",\"password\":\"test-password-123\",\"display_name\":\"Rate Limit Test\"}")
