@@ -41,13 +41,8 @@ export class RateLimitStore {
         last_allowed=LEAST(EXCLUDED.capacity,
           api_rate_limit_buckets.tokens+
           GREATEST(0,EXTRACT(EPOCH FROM (clock_timestamp()-api_rate_limit_buckets.refilled_at))) * EXCLUDED.refill_per_second)>=1,
-        refilled_at=CASE
-          WHEN LEAST(EXCLUDED.capacity,
-            api_rate_limit_buckets.tokens+
-            GREATEST(0,EXTRACT(EPOCH FROM (clock_timestamp()-api_rate_limit_buckets.refilled_at))) * EXCLUDED.refill_per_second)>=1
-          THEN clock_timestamp()
-          ELSE api_rate_limit_buckets.refilled_at
-        END,
+        -- Persist the fractional balance and advance the clock on both allow and deny.
+        refilled_at=clock_timestamp(),
         updated_at=clock_timestamp()
       RETURNING last_allowed AS allowed,tokens,refill_per_second
     `,[digest(key),capacity,refillPerSecond]);
