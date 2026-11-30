@@ -35,7 +35,7 @@ Replaying the same enqueue key for an already queued/sending/completed campaign 
 ## Worker, idempotency and reconciliation
 
 - The internal worker claims work with `FOR UPDATE SKIP LOCKED`, a 60-second lease and a per-job fencing token. The token, not wall-clock lease expiry alone, authorizes message attachment: if the lease expired but no replacement worker claimed the job, the original token may still attach its already-committed message; once another worker claims it, the token changes and the stale worker is fenced out.
-- Claims atomically reserve a token from a PostgreSQL-backed per-business token bucket shared across worker instances. Defaults are a burst capacity of 10 and refill of one dispatch per second; a depleted budget leaves jobs queued until tokens refill. Only one job is claimed per call, so a larger batch parameter cannot bypass the budget.
+- Claims atomically reserve tokens from two PostgreSQL-backed buckets shared across worker instances: a platform-wide bucket (initial burst 100, refill 10 dispatches/second) and a per-business bucket (initial burst 10, refill one dispatch/second). Both reservations are made in the same claim statement; a depleted bucket leaves jobs queued until tokens refill. Only one job is claimed per call, so a larger batch parameter cannot bypass either budget.
 - It processes one job per iteration. Stale lease tokens cannot attach a message or mutate a reclaimed job.
 - The worker calls the existing internal `Store.send` business-offer path using a stable campaign/recipient operation key. If the worker crashes after message commit but before attaching the message ID, retry returns the original message rather than creating a duplicate.
 - Transient failures use bounded exponential retry, with a maximum of eight attempts. Eligibility failures are terminal skips. Infrastructure loop failures back off up to 15 seconds.
@@ -66,7 +66,7 @@ Not available over HTTP:
 - Activate entitlements or manage billing.
 - Change message classification to `business_offer`.
 
-The internal queue primitive is not a user-facing send feature. Do not expose it until entitlement/billing activation, explicit confirmation UX, global platform-wide rate caps, abuse controls, campaign scheduling semantics and operational monitoring have been reviewed and tested.
+The internal queue primitive is not a user-facing send feature. Do not expose it until entitlement/billing activation, explicit confirmation UX, adaptive abuse controls, content moderation, campaign scheduling semantics and operational monitoring have been reviewed and tested. Platform-wide and per-business token buckets are implemented, but they are not substitutes for adaptive abuse detection or moderation.
 
 ## Known gaps / release blockers
 
