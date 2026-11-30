@@ -19,8 +19,7 @@ Every request under `/v1/*` consumes a PostgreSQL-backed token bucket. The bucke
 | Channel and message search | Account ID, route-specific bucket | 30 | 1 request/2 seconds |
 | Group-member and channel-admin additions | Account ID, route-specific bucket | 5 | 1 request/minute |
 | Channel joins | Account ID, route-specific bucket | 10 | 1 request/30 seconds |
-| CRM note creation | Account ID, route-specific bucket | 30 | 1 request/10 seconds |
-| CRM customer create / note create | Account ID, route-specific bucket | 30 | 1 request/10 seconds |
+| CRM customer and note creation | Account ID, route-specific bucket | 30 | 1 request/10 seconds |
 | CRM customer status update | Account ID, route-specific bucket | 60 | 1 request/second |
 | Contact-request responses | Account ID, route-specific bucket | 20 | 1 request/3 seconds |
 | Group/channel membership changes | Account ID, route-specific bucket | 10 | 1 request/10 seconds |
@@ -37,7 +36,7 @@ Every request under `/v1/*` consumes a PostgreSQL-backed token bucket. The bucke
 
 ## Verification
 
-The Node test suite covers concurrent claims against one shared bucket, refill behavior including fractional token preservation after a denial, and keyed HMAC identifier storage. The integration CI remains the source of truth for the exact commit.
+The Node test suite covers concurrent claims against one shared bucket, refill behavior including fractional token preservation after a denial, keyed HMAC identifier storage and production secret validation. The production-mode HTTP integration step also verifies the account-scoped contact-request burst limit (sixth request returns 429 with `Retry-After`) and proves that changing `X-Forwarded-For` cannot rotate around the transport-peer IP bucket.
 
 ## Explicit limitations / next controls
 
