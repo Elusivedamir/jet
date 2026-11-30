@@ -6,7 +6,7 @@
 
 - PostgreSQL transaction covers sender-scoped idempotency, conversation sequence, message row and one outbox intent per recipient other than the sender.
 - HTTP acceptance occurs after commit.
-- Worker claims with FOR UPDATE SKIP LOCKED, expiring lease and fencing token.
+- Delivery worker claims up to 40 outbox rows with `FOR UPDATE SKIP LOCKED`, 30-second leases and per-row fencing tokens; it dispatches four rows concurrently by default. `DATABASE_POOL_MAX` defaults to 10 and must leave at least two connections beyond worker concurrency. `DELIVERY_WORKER_CONCURRENCY` and `DELIVERY_WORKER_BATCH_SIZE` are bounded operator settings; do not raise them without measuring database connection and CPU headroom.
 - Dispatch atomically creates recipient inbox row and completes the outbox item.
 - SSE endpoint resumes from Last-Event-ID or after; recipient acknowledgement is persisted separately.
 - Retry uses bounded exponential delay and terminal failure after eight attempts.

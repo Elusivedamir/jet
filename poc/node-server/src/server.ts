@@ -10,7 +10,9 @@ import { ConsentStore, ConsentError } from "./consent.js";
 import { CampaignStore, CampaignError } from "./campaigns.js";
 import { RateLimitStore } from "./rate-limit.js";
 
-const pool = new Pool({connectionString:process.env.DATABASE_URL});
+const poolMax=Number(process.env.DATABASE_POOL_MAX??"10");
+if(!Number.isInteger(poolMax)||poolMax<4||poolMax>100) throw new Error("DATABASE_POOL_MAX must be between 4 and 100");
+const pool = new Pool({connectionString:process.env.DATABASE_URL,max:poolMax});
 const store = new Store(pool);
 const auth = new AuthStore(pool);
 const contacts = new ContactsStore(pool);
@@ -27,8 +29,15 @@ if (!Number.isFinite(testRateLimitScale) || testRateLimitScale < 1 || testRateLi
 }
 const schema = await (await import("node:fs/promises")).readFile(new URL("../schema.sql",import.meta.url),"utf8");
 for (const statement of schema.split(";").map(s=>s.trim()).filter(Boolean)) await pool.query(statement);
+const deliveryWorkerConcurrency=Number(process.env.DELIVERY_WORKER_CONCURRENCY??"4");
+const deliveryWorkerBatchSize=Number(process.env.DELIVERY_WORKER_BATCH_SIZE??String(deliveryWorkerConcurrency*10));
+if(!Number.isInteger(deliveryWorkerConcurrency)||deliveryWorkerConcurrency<1||deliveryWorkerConcurrency>32||
+   deliveryWorkerConcurrency>poolMax-2||!Number.isInteger(deliveryWorkerBatchSize)||
+   deliveryWorkerBatchSize<deliveryWorkerConcurrency||deliveryWorkerBatchSize>500) {
+  throw new Error("invalid delivery worker configuration or insufficient DATABASE_POOL_MAX headroom");
+}
 const abort = new AbortController();
-void store.runWorker(abort.signal);
+void store.runWorker(abort.signal,{batchSize:deliveryWorkerBatchSize,concurrency:deliveryWorkerConcurrency,leaseMs:30000});
 void campaigns.runWorker(store,abort.signal);
 
 function bearer(req:IncomingMessage):string {

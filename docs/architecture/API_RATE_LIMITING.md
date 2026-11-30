@@ -25,6 +25,7 @@ Every request under `/v1/*` consumes a PostgreSQL-backed token bucket. The bucke
 - A denied request returns HTTP 429, a `Retry-After` header and a machine-readable retry delay.
 - Set `RATE_LIMIT_HASH_SECRET` to the same high-entropy secret on every application instance. Outside production, if omitted, the PoC derives the HMAC key from `DATABASE_URL`; production startup fails unless `RATE_LIMIT_HASH_SECRET` is set to at least 32 bytes. Keep the same secret on every instance and rotate it deliberately because rotation resets bucket identity.
 - If the limiter cannot reach PostgreSQL, the request fails closed with HTTP 503. It is not silently allowed.
+- The isolated CI throughput harness sets `JETSON_TEST_RATE_LIMIT_SCALE=1000` only under `NODE_ENV=test`; production ignores this setting and uses the committed static budgets.
 - `GET /healthz` is exempt so orchestration can still inspect process health.
 - Old bucket rows are opportunistically pruned after 256 consume operations; the cleanup is not part of the decision path.
 - The limiter uses `req.socket.remoteAddress`. It does not trust `X-Forwarded-For` or other forwarding headers. A deployment behind a reverse proxy must define and enforce a trusted-proxy boundary before client-IP forwarding can be used.

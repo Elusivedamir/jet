@@ -483,10 +483,18 @@ export class Store {
     return result.rows;
   }
 
-  async runWorker(signal:AbortSignal) {
-    const batchSize=40;
-    const concurrency=4;
-    const leaseMs=30000;
+  async runWorker(
+    signal:AbortSignal,
+    options:{batchSize?:number;concurrency?:number;leaseMs?:number}={}
+  ) {
+    const batchSize=options.batchSize??40;
+    const concurrency=options.concurrency??4;
+    const leaseMs=options.leaseMs??30000;
+    if(!Number.isInteger(batchSize)||batchSize<1||batchSize>500||
+       !Number.isInteger(concurrency)||concurrency<1||concurrency>32||concurrency>batchSize||
+       !Number.isInteger(leaseMs)||leaseMs<1000||leaseMs>120000) {
+      throw new TypeError("invalid delivery worker configuration");
+    }
     while(!signal.aborted) {
       try {
         const items=await this.claim(batchSize,leaseMs);
