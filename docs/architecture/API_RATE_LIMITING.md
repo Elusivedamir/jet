@@ -1,0 +1,30 @@
+# API rate limiting baseline
+
+**Status:** implemented in the Node.js / TypeScript PoC; static abuse-control baseline, not a complete anti-abuse system.
+
+## Enforcement
+
+Every request under `/v1/*` consumes a PostgreSQL-backed token bucket. The bucket row is updated atomically with `INSERT ... ON CONFLICT DO UPDATE`; concurrent server processes therefore share the same budget rather than keeping independent in-memory counters. Bucket identifiers are SHA-256 digests.
+
+| Request class | Key scope | Burst capacity | Refill |
+|---|---|---:|---:|
+| Registration and login | Transport peer IP | 10 | 0.1 requests/sec |
+| Other API requests, pre-authentication | Transport peer IP | 300 | 10 requests/sec |
+| Authenticated API requests | Account ID | 120 | 2 requests/sec |
+| Message send and forward | Account ID, separate bucket | 30 | 1 request/sec |
+
+- A denied request returns HTTP 429, a `Retry-After` header and a machine-readable retry delay.
+- If the limiter cannot reach PostgreSQL, the request fails closed with HTTP 503. It is not silently allowed.
+- `GET /healthz` is exempt so orchestration can still inspect process health.
+- Old bucket rows are opportunistically pruned after 256 consume operations; the cleanup is not part of the decision path.
+- The limiter uses `req.socket.remoteAddress`. It does not trust `X-Forwarded-For` or other forwarding headers. A deployment behind a reverse proxy must define and enforce a trusted-proxy boundary before client-IP forwarding can be used.
+
+## Verification
+
+The Node test suite covers concurrent claims against one shared bucket, refill behavior including fractional token preservation after a denial, and hashed identifier storage. The integration CI remains the source of truth for the exact commit.
+
+## Explicit limitations / next controls
+
+This is static request shaping, not adaptive abuse detection. It does not yet include device reputation, account-age weighting, behavioral anomaly detection, per-route dynamic policies, CAPTCHA/challenges, moderation queues, spam-content classification, or automated sanctions. It also does not replace the per-username failed-login throttle in `auth_login_limits`.
+
+Do not expose public campaign sending on the strength of this limiter alone. Billing/entitlement activation, explicit user confirmation, campaign scheduling, adaptive abuse controls, content moderation, alerting and operator response procedures remain prerequisites.
