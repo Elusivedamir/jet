@@ -29,27 +29,27 @@ export class RateLimitStore {
     }
     const result=await this.pool.query<{allowed:boolean;tokens:string|number;refill_per_second:string|number}>(`
       INSERT INTO api_rate_limit_buckets(bucket_key,tokens,capacity,refill_per_second,refilled_at,updated_at,last_allowed)
-      VALUES($1,$2-1,$2,$3,clock_timestamp(),clock_timestamp(),TRUE)
+      VALUES($1,$2-1,$2,$3,statement_timestamp(),statement_timestamp(),TRUE)
       ON CONFLICT(bucket_key) DO UPDATE SET
         capacity=EXCLUDED.capacity,
         refill_per_second=EXCLUDED.refill_per_second,
         tokens=CASE
           WHEN LEAST(EXCLUDED.capacity,
             api_rate_limit_buckets.tokens+
-            GREATEST(0,EXTRACT(EPOCH FROM (clock_timestamp()-api_rate_limit_buckets.refilled_at))) * EXCLUDED.refill_per_second)>=1
+            GREATEST(0,EXTRACT(EPOCH FROM (statement_timestamp()-api_rate_limit_buckets.refilled_at))) * EXCLUDED.refill_per_second)>=1
           THEN LEAST(EXCLUDED.capacity,
             api_rate_limit_buckets.tokens+
-            GREATEST(0,EXTRACT(EPOCH FROM (clock_timestamp()-api_rate_limit_buckets.refilled_at))) * EXCLUDED.refill_per_second)-1
+            GREATEST(0,EXTRACT(EPOCH FROM (statement_timestamp()-api_rate_limit_buckets.refilled_at))) * EXCLUDED.refill_per_second)-1
           ELSE LEAST(EXCLUDED.capacity,
             api_rate_limit_buckets.tokens+
-            GREATEST(0,EXTRACT(EPOCH FROM (clock_timestamp()-api_rate_limit_buckets.refilled_at))) * EXCLUDED.refill_per_second)
+            GREATEST(0,EXTRACT(EPOCH FROM (statement_timestamp()-api_rate_limit_buckets.refilled_at))) * EXCLUDED.refill_per_second)
         END,
         last_allowed=LEAST(EXCLUDED.capacity,
           api_rate_limit_buckets.tokens+
-          GREATEST(0,EXTRACT(EPOCH FROM (clock_timestamp()-api_rate_limit_buckets.refilled_at))) * EXCLUDED.refill_per_second)>=1,
+          GREATEST(0,EXTRACT(EPOCH FROM (statement_timestamp()-api_rate_limit_buckets.refilled_at))) * EXCLUDED.refill_per_second)>=1,
         -- Persist the fractional balance and advance the clock on both allow and deny.
-        refilled_at=clock_timestamp(),
-        updated_at=clock_timestamp()
+        refilled_at=statement_timestamp(),
+        updated_at=statement_timestamp()
       RETURNING last_allowed AS allowed,tokens,refill_per_second
     `,[digest(key),capacity,refillPerSecond]);
     const row=result.rows[0]!;

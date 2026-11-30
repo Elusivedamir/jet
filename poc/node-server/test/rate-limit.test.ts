@@ -2,6 +2,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createHmac, randomBytes } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import pg from "pg";
 const {Pool}=pg;
 import {RateLimitStore} from "../src/rate-limit.js";
@@ -70,4 +71,20 @@ test("rate limit keys are stored as keyed HMAC-SHA-256 digests, not raw account 
  );
  assert.equal(result.rowCount,1);
  assert.notEqual(result.rows[0]!.bucket_key,key);
+});
+
+test("production startup requires a shared HMAC secret of at least 32 bytes",()=>{
+ const moduleUrl=new URL("../src/rate-limit.js",import.meta.url).href;
+ const run=(secret:string)=>spawnSync(process.execPath,["--input-type=module","-e","import("+JSON.stringify(moduleUrl)+")"],{
+  encoding:"utf8",
+  env:{...process.env,NODE_ENV:"production",DATABASE_URL:"",RATE_LIMIT_HASH_SECRET:secret}
+ });
+ const missing=run("");
+ assert.notEqual(missing.status,0);
+ assert.match(missing.stderr,/RATE_LIMIT_HASH_SECRET/);
+ const short=run("x".repeat(31));
+ assert.notEqual(short.status,0);
+ assert.match(short.stderr,/at least 32 bytes/);
+ const valid=run("x".repeat(32));
+ assert.equal(valid.status,0,valid.stderr);
 });
