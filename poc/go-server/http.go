@@ -49,7 +49,7 @@ func enforceRateLimit(w http.ResponseWriter, r *http.Request, store *Store, key 
 	w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 	w.WriteHeader(http.StatusTooManyRequests)
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"error":                "rate limit exceeded",
+		"error":               "rate limit exceeded",
 		"retry_after_seconds": retryAfter,
 	})
 	return false
