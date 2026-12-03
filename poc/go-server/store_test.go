@@ -408,9 +408,8 @@ func TestWriteAPIErrorUsesJSONEnvelope(t *testing.T) {
 	}
 }
 
-
 func TestParseCursorRejectsNonCanonicalDecimal(t *testing.T) {
-	for _, raw := range []string{"01", "000", "+1", "-1", " 1", "9223372036854775808"} {
+	for _, raw := range []string{"01", "000", "%2B1", "-1", "%201", "9223372036854775808"} {
 		req := httptest.NewRequest(http.MethodGet, "/v1/conversations/room-a/messages?after="+raw, nil)
 		if _, err := parseCursor(req); err == nil {
 			t.Errorf("parseCursor(%q) unexpectedly succeeded", raw)
