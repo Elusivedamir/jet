@@ -95,3 +95,12 @@ class MessageStoreTest @Autowired constructor(private val store:MessageStore,pri
         }
     }
 }
+
+
+@Test fun canonicalCursorParserRejectsAmbiguousNumbers() {
+    listOf("01", "000", "+1", "-1", " 1", "9223372036854775808").forEach { raw ->
+        assertThrows(InvalidRequestException::class.java) { parseCanonicalCursor(raw) }
+    }
+    assertEquals(0L, parseCanonicalCursor("0"))
+    assertEquals(7L, parseCanonicalCursor("7"))
+}
