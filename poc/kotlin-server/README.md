@@ -7,7 +7,7 @@
 - Spring Boot 3.4.4 / Kotlin 2.0.21 / JDK 21 / PostgreSQL.
 - TransactionTemplate covers sender-scoped idempotency, conversation sequence, message row and one recipient outbox intent.
 - HTTP acceptance follows successful commit.
-- Scheduled worker polls every 250 ms, claims up to 40 rows with FOR UPDATE SKIP LOCKED, uses 30-second leases and fencing tokens, and dispatches up to four rows concurrently.
+- Scheduled worker polls every 250 ms, claims up to 40 rows with FOR UPDATE SKIP LOCKED, uses 30-second leases and fencing tokens, and dispatches up to four rows concurrently by default. `DELIVERY_WORKER_BATCH_SIZE`, `DELIVERY_WORKER_CONCURRENCY` and `DELIVERY_WORKER_LEASE_MS` configure the worker; Hikari pool size is configured with `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE`. CI benchmark profile uses batch 120, concurrency 12, lease 30000 ms and Hikari maximum pool 30 (minimum idle 4), matching Node and Go.
 - Dispatch atomically creates recipient inbox row and completes the outbox item.
 - SSE endpoint resumes from the after cursor; recipient acknowledgement is persisted separately.
 - Retry uses bounded exponential delay and terminal failure after eight attempts.
