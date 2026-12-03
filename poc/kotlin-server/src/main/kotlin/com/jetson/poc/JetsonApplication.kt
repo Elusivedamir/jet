@@ -144,9 +144,9 @@ class MessageStore(private val jdbc:JdbcTemplate, manager:PlatformTransactionMan
 @ConditionalOnProperty(name=["jet.worker.enabled"], havingValue="true", matchIfMissing=true)
 class OutboxScheduler(
     private val store:MessageStore,
-    @Value("${DELIVERY_WORKER_BATCH_SIZE:40}") private val batchSize:Int,
-    @Value("${DELIVERY_WORKER_CONCURRENCY:4}") private val concurrency:Int,
-    @Value("${DELIVERY_WORKER_LEASE_MS:30000}") private val leaseMs:Long
+    @Value("\${DELIVERY_WORKER_BATCH_SIZE:40}") private val batchSize:Int,
+    @Value("\${DELIVERY_WORKER_CONCURRENCY:4}") private val concurrency:Int,
+    @Value("\${DELIVERY_WORKER_LEASE_MS:30000}") private val leaseMs:Long
 ) : DisposableBean {
     init {
         require(batchSize in 1..500)
