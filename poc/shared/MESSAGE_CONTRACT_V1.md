@@ -28,7 +28,7 @@ Implementations may include additional fields. Clients must ignore unknown field
 
 A retry using the same sender and `operation_key`, with the same conversation and payload, returns the original logical message. Reusing that key with different content or a different conversation conflicts (HTTP 409). The send operation persists the message and delivery intent transactionally.
 
-Positions are monotonically allocated per conversation and are used as history/SSE cursors. The current PoCs have a wire-format difference: Node's PostgreSQL driver emits BIGINT positions as decimal strings, while Go and Kotlin currently emit JSON integers. The schema and shared harness accept both forms for this PoC. Consumers should treat the value as an opaque positive decimal cursor and must not coerce it through a JavaScript `Number` when large values are possible. A later compatibility change should standardize the wire representation as a decimal string.
+Positions are monotonically allocated per conversation and are used as history/SSE cursors. The current PoCs have a wire-format difference: Node's PostgreSQL driver emits BIGINT positions as decimal strings, while Go and Kotlin currently emit JSON integers. The schema and shared harness accept both forms for this PoC. Node now preserves decimal cursors as strings through history and SSE queries instead of converting them through JavaScript `Number`; Go and Kotlin parse cursors as signed 64-bit integers. Clients should treat positions as opaque positive decimal cursors and avoid lossy numeric coercion. Standardizing the wire representation as a decimal string remains a cross-language compatibility task.
 
 ## Server-sent events
 
