@@ -356,8 +356,9 @@ const server=createServer(async(req,res)=>{
     const events=url.pathname.match(/^\/v1\/conversations\/([^/]+)\/events$/);
     if(req.method==="GET" && events) {
       const conversation=decodeURIComponent(events[1]!);
-      let cursor=req.headers["last-event-id"]??url.searchParams.get("after")??"0";
-      if(typeof cursor!=="string")throw new InvalidRequestError();
+      const rawCursor=req.headers["last-event-id"]??url.searchParams.get("after")??"0";
+      if(typeof rawCursor!=="string")throw new InvalidRequestError();
+      let cursor: string = rawCursor;
       // Verify membership before opening a long-lived stream.
       await store.inbox(user,conversation,cursor,1);
       res.writeHead(200,{"content-type":"text/event-stream","cache-control":"no-cache","connection":"keep-alive","x-accel-buffering":"no"});
