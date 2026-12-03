@@ -41,6 +41,11 @@ class ConflictException: RuntimeException()
 class NotMemberException: RuntimeException()
 class InvalidRequestException: RuntimeException()
 
+internal fun parseCanonicalCursor(raw: String): Long {
+    if (!Regex("0|[1-9][0-9]*").matches(raw)) throw InvalidRequestException()
+    return raw.toLongOrNull() ?: throw InvalidRequestException()
+}
+
 @Service
 class MessageStore(private val jdbc:JdbcTemplate, manager:PlatformTransactionManager) {
     private val tx=TransactionTemplate(manager)
@@ -148,14 +153,13 @@ class MessageController(private val store:MessageStore) {
         ResponseEntity.accepted().body(store.send(account,conversation,request.operation_key,request.payload))
 
     @GetMapping("/v1/conversations/{conversation}/messages")
-    fun history(@RequestHeader("X-Test-Account") account:String,@PathVariable conversation:String,@RequestParam(defaultValue="0") after:Long):List<Message> =
-        store.history(account,conversation,after)
+    fun history(@RequestHeader("X-Test-Account") account:String,@PathVariable conversation:String,@RequestParam(defaultValue="0") after:String):List<Message> =
+        store.history(account,conversation,parseCanonicalCursor(after))
 
     @GetMapping("/v1/conversations/{conversation}/events",produces=[MediaType.TEXT_EVENT_STREAM_VALUE])
-    fun events(@RequestHeader("X-Test-Account") account:String,@PathVariable conversation:String,@RequestParam(defaultValue="0") after:Long,@RequestHeader(value="Last-Event-ID",required=false) lastEventId:String?):StreamingResponseBody {
+    fun events(@RequestHeader("X-Test-Account") account:String,@PathVariable conversation:String,@RequestParam(defaultValue="0") after:String,@RequestHeader(value="Last-Event-ID",required=false) lastEventId:String?):StreamingResponseBody {
         store.inbox(account,conversation,0)
-        val resume=if(lastEventId.isNullOrBlank()) after else lastEventId.toLongOrNull() ?: throw InvalidRequestException()
-        if(resume<0) throw InvalidRequestException()
+        val resume=if(lastEventId.isNullOrBlank()) parseCanonicalCursor(after) else parseCanonicalCursor(lastEventId)
         return StreamingResponseBody { output ->
             var cursor=resume
             while(!Thread.currentThread().isInterrupted) {
