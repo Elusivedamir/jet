@@ -39,6 +39,13 @@ def request(base, method, path, account, payload=None):
 
 
 
+def assert_error_v1(status, body, expected_status, context):
+    if status != expected_status:
+        raise AssertionError(f"{context}: expected HTTP {expected_status}, got {status}: {body}")
+    if not isinstance(body, dict) or not isinstance(body.get("error"), str) or not body["error"]:
+        raise AssertionError(f"{context}: expected JSON error object with non-empty string 'error', got {body!r}")
+
+
 def assert_message_v1(message, context):
     """Validate the shared v1 message shape without erasing implementation differences."""
     required = CONTRACT_SCHEMA["required"]
@@ -149,7 +156,7 @@ def main():
     assert_message_v1(retry, "idempotent retry response")
     status, _ = request(base, "POST", f"/v1/conversations/{conversation}/messages",
                         "alice", {"operation_key": key, "payload": "changed"})
-    assert status == 409, f"changed payload should conflict, got {status}"
+    assert_error_v1(status, _, 409, "idempotency conflict")
 
     # Concurrent retries must converge to one logical message.
     parallel_key = "parallel-" + str(uuid.uuid4())
@@ -162,12 +169,12 @@ def main():
     assert len({body["message_id"] for _, body in results}) == 1, results
 
     # Membership isolation and cursor validation.
-    status, _ = request(base, "GET", f"/v1/conversations/{conversation}/messages?after=0",
-                        "mallory")
-    assert status == 403, f"non-member history should be forbidden, got {status}"
-    status, _ = request(base, "GET", f"/v1/conversations/{conversation}/messages?after=-1",
-                        "alice")
-    assert status == 400, f"negative history cursor should be rejected, got {status}"
+    status, body = request(base, "GET", f"/v1/conversations/{conversation}/messages?after=0",
+                           "mallory")
+    assert_error_v1(status, body, 403, "non-member history")
+    status, body = request(base, "GET", f"/v1/conversations/{conversation}/messages?after=-1",
+                           "alice")
+    assert_error_v1(status, body, 400, "negative history cursor")
     # A cursor above JavaScript's MAX_SAFE_INTEGER must remain exact across
     # the Node/Go/Kotlin adapters and PostgreSQL BIGINT comparison.
     status, high_cursor_history = request(
@@ -178,9 +185,9 @@ def main():
     assert status == 200 and high_cursor_history == [], (
         f"large decimal history cursor was not preserved: HTTP {status}, {high_cursor_history}"
     )
-    status, _ = request(base, "GET", f"/v1/conversations/{conversation}/events?after=-1",
-                        "bob")
-    assert status == 400, f"negative SSE cursor should be rejected, got {status}"
+    status, body = request(base, "GET", f"/v1/conversations/{conversation}/events?after=-1",
+                           "bob")
+    assert_error_v1(status, body, 400, "negative SSE cursor")
 
     # A recipient sees a durable inbox item, acknowledges it, and resumes after its cursor.
     event = sse_event(base, conversation, 0)
