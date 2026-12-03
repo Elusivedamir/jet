@@ -9,6 +9,7 @@ import { CrmStore, CrmError } from "./crm.js";
 import { ConsentStore, ConsentError } from "./consent.js";
 import { CampaignStore, CampaignError } from "./campaigns.js";
 import { RateLimitStore } from "./rate-limit.js";
+import { SseConnectionRegistry } from "./sse-limits.js";
 
 const poolMax=Number(process.env.DATABASE_POOL_MAX??"10");
 if(!Number.isInteger(poolMax)||poolMax<4||poolMax>100) throw new Error("DATABASE_POOL_MAX must be between 4 and 100");
@@ -21,6 +22,20 @@ const crm = new CrmStore(pool);
 const consent = new ConsentStore(pool);
 const campaigns = new CampaignStore(pool);
 const rateLimits = new RateLimitStore(pool);
+function boundedPositiveInt(name:string, fallback:number, min:number, max:number):number {
+  const raw=process.env[name];
+  const value=raw===undefined?fallback:Number(raw);
+  if(!Number.isSafeInteger(value)||value<min||value>max) {
+    throw new Error(`${name} must be an integer between ${min} and ${max}`);
+  }
+  return value;
+}
+const sseConnections=new SseConnectionRegistry(
+  boundedPositiveInt("SSE_MAX_CONNECTIONS",1000,1,100000),
+  boundedPositiveInt("SSE_MAX_CONNECTIONS_PER_ACCOUNT",5,1,100000),
+  boundedPositiveInt("SSE_MAX_CONNECTIONS_PER_IP",20,1,100000)
+);
+const sseMaxLifetimeMs=boundedPositiveInt("SSE_MAX_LIFETIME_MS",900000,60000,3600000);
 const testRateLimitScale = process.env.NODE_ENV === "test"
   ? Number(process.env.JETSON_TEST_RATE_LIMIT_SCALE ?? "1")
   : 1;
@@ -359,17 +374,53 @@ const server=createServer(async(req,res)=>{
       const rawCursor=req.headers["last-event-id"]??url.searchParams.get("after")??"0";
       if(typeof rawCursor!=="string")throw new InvalidRequestError();
       let cursor: string = rawCursor;
-      // Verify membership before opening a long-lived stream.
+      // Verify membership before reserving a long-lived connection.
       await store.inbox(user,conversation,cursor,1);
-      res.writeHead(200,{"content-type":"text/event-stream","cache-control":"no-cache","connection":"keep-alive","x-accel-buffering":"no"});
-      const timer=setInterval(async()=>{
+      const admission=sseConnections.tryAcquire(user,req.socket.remoteAddress??"unknown");
+      if(!admission.lease) {
+        const status=admission.rejectedBy==="global"?503:429;
+        res.writeHead(status,{"content-type":"application/json","cache-control":"no-store","retry-after":"5"});
+        res.end(JSON.stringify({error:"SSE connection limit reached",retry_after_seconds:5}));
+        return;
+      }
+      res.writeHead(200,{"content-type":"text/event-stream","cache-control":"no-cache, no-transform","connection":"keep-alive","x-accel-buffering":"no"});
+      let closed=false;
+      let polling=false;
+      let pollTimer:NodeJS.Timeout|undefined;
+      const cleanup=()=>{
+        if(closed)return;
+        closed=true;
+        if(pollTimer)clearTimeout(pollTimer);
+        clearTimeout(lifetimeTimer);
+        admission.lease!.release();
+      };
+      const lifetimeTimer=setTimeout(()=>{cleanup();res.end();},sseMaxLifetimeMs);
+      const poll=async()=>{
+        if(closed||polling)return;
+        polling=true;
         try {
-          const messages=await store.inbox(user,conversation,cursor,50);
-          for(const message of messages){res.write(`id: ${message.position}\nevent: message\ndata: ${JSON.stringify(message)}\n\n`);cursor=String(message.position);}
-          if(!messages.length)res.write(": keepalive\n\n");
-        } catch { clearInterval(timer);res.end(); }
-      },750);
-      res.on("close",()=>clearInterval(timer));
+          const messages=await store.inbox(user,conversation,cursor,25);
+          if(closed)return;
+          for(const message of messages) {
+            const writable=res.write(`id: ${message.position}\nevent: message\ndata: ${JSON.stringify(message)}\n\n`);
+            cursor=String(message.position);
+            // Do not accumulate an unbounded per-client response buffer. The client
+            // reconnects from its last received Last-Event-ID after a slow-reader close.
+            if(!writable){cleanup();res.end();return;}
+          }
+          if(!messages.length&&!res.write(": keepalive\n\n")) {
+            cleanup();res.end();return;
+          }
+        } catch {
+          cleanup();res.end();return;
+        } finally {
+          polling=false;
+        }
+        if(!closed)pollTimer=setTimeout(()=>void poll(),750);
+      };
+      res.on("close",cleanup);
+      res.on("error",cleanup);
+      void poll();
       return;
     }
     const messageEvents=url.pathname.match(/^\/v1\/conversations\/([^/]+)\/updates$/);
