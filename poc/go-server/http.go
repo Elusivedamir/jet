@@ -13,6 +13,12 @@ import (
 
 type API struct{ store *Store }
 
+func writeAPIError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
+}
+
 func NewAPI(store *Store) http.Handler {
 	api := &API{store: store}
 	mux := http.NewServeMux()
@@ -33,7 +39,7 @@ func testIdentityOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		account := strings.TrimSpace(r.Header.Get("X-Test-Account"))
 		if account == "" {
-			http.Error(w, "missing test identity", http.StatusUnauthorized)
+			writeAPIError(w, http.StatusUnauthorized, "missing test identity")
 			return
 		}
 		ctx := context.WithValue(r.Context(), accountContextKey{}, account)
@@ -54,20 +60,20 @@ func (a *API) send(w http.ResponseWriter, r *http.Request) {
 		Payload      string `json:"payload"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024)).Decode(&body); err != nil {
-		http.Error(w, "invalid JSON body", http.StatusBadRequest)
+		writeAPIError(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
 	message, err := a.store.Send(r.Context(), accountFromContext(r), r.PathValue("conversationID"), body.OperationKey, body.Payload)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrInvalidRequest):
-			http.Error(w, "invalid message request", http.StatusBadRequest)
+			writeAPIError(w, http.StatusBadRequest, "invalid message request")
 		case errors.Is(err, ErrNotMember):
-			http.Error(w, "not a conversation member", http.StatusForbidden)
+			writeAPIError(w, http.StatusForbidden, "not a conversation member")
 		case errors.Is(err, ErrConflict):
-			http.Error(w, "operation key conflict", http.StatusConflict)
+			writeAPIError(w, http.StatusConflict, "operation key conflict")
 		default:
-			http.Error(w, "message persistence failed", http.StatusInternalServerError)
+			writeAPIError(w, http.StatusInternalServerError, "message persistence failed")
 		}
 		return
 	}
@@ -79,25 +85,25 @@ func (a *API) send(w http.ResponseWriter, r *http.Request) {
 func (a *API) history(w http.ResponseWriter, r *http.Request) {
 	after, err := parseCursor(r)
 	if err != nil {
-		http.Error(w, "invalid cursor", http.StatusBadRequest)
+		writeAPIError(w, http.StatusBadRequest, "invalid cursor")
 		return
 	}
 	limit := 50
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		limit, err = strconv.Atoi(raw)
 		if err != nil {
-			http.Error(w, "invalid limit", http.StatusBadRequest)
+			writeAPIError(w, http.StatusBadRequest, "invalid limit")
 			return
 		}
 	}
 	messages, err := a.store.History(r.Context(), accountFromContext(r), r.PathValue("conversationID"), after, limit)
 	if err != nil {
 		if errors.Is(err, ErrInvalidRequest) {
-			http.Error(w, "invalid history request", http.StatusBadRequest)
+			writeAPIError(w, http.StatusBadRequest, "invalid history request")
 		} else if errors.Is(err, ErrNotMember) {
-			http.Error(w, "not a conversation member", http.StatusForbidden)
+			writeAPIError(w, http.StatusForbidden, "not a conversation member")
 		} else {
-			http.Error(w, "history unavailable", http.StatusInternalServerError)
+			writeAPIError(w, http.StatusInternalServerError, "history unavailable")
 		}
 		return
 	}
@@ -123,20 +129,20 @@ func parseCursor(r *http.Request) (int64, error) {
 func (a *API) events(w http.ResponseWriter, r *http.Request) {
 	if _, err := a.store.InboxAfter(r.Context(), accountFromContext(r), r.PathValue("conversationID"), 0, 1); err != nil {
 		if errors.Is(err, ErrNotMember) {
-			http.Error(w, "not a conversation member", http.StatusForbidden)
+			writeAPIError(w, http.StatusForbidden, "not a conversation member")
 		} else {
-			http.Error(w, "event stream unavailable", http.StatusBadRequest)
+			writeAPIError(w, http.StatusBadRequest, "event stream unavailable")
 		}
 		return
 	}
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		writeAPIError(w, http.StatusInternalServerError, "streaming unsupported")
 		return
 	}
 	cursor, err := parseCursor(r)
 	if err != nil {
-		http.Error(w, "invalid cursor", http.StatusBadRequest)
+		writeAPIError(w, http.StatusBadRequest, "invalid cursor")
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -179,9 +185,9 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 func (a *API) acknowledge(w http.ResponseWriter, r *http.Request) {
 	if err := a.store.Acknowledge(r.Context(), accountFromContext(r), r.PathValue("messageID")); err != nil {
 		if errors.Is(err, ErrNotMember) {
-			http.Error(w, "message not available to account", http.StatusForbidden)
+			writeAPIError(w, http.StatusForbidden, "message not available to account")
 		} else {
-			http.Error(w, "acknowledgement failed", http.StatusBadRequest)
+			writeAPIError(w, http.StatusBadRequest, "acknowledgement failed")
 		}
 		return
 	}
