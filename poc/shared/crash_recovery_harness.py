@@ -8,6 +8,7 @@ one durable inbox row plus idempotent client retry.
 """
 import argparse
 import hashlib
+import hmac
 from http.client import HTTPConnection
 import json
 import os
@@ -63,6 +64,36 @@ def ensure_test_sessions(database_url):
         """)
         TEST_TOKENS[account] = token
         os.environ[f"JETSON_TEST_TOKEN_{account.upper()}"] = token
+
+
+def assert_rate_limit_enforced(database_url, base_url):
+    secret = os.environ.get("RATE_LIMIT_HASH_SECRET") or database_url or "jetson-rate-limit-development-only"
+    scale = float(os.environ.get("JETSON_TEST_RATE_LIMIT_SCALE", "1")) if os.environ.get("NODE_ENV") == "test" else 1.0
+    key = "account:message-write:alice"
+    bucket_key = hmac.new(secret.encode("utf-8"), key.encode("utf-8"), hashlib.sha256).hexdigest()
+    capacity = 30 * scale
+    refill = 1 * scale
+    psql(database_url, f"""
+      INSERT INTO api_rate_limit_buckets(bucket_key,tokens,capacity,refill_per_second,refilled_at,updated_at,last_allowed)
+      VALUES ('{bucket_key}',0,{capacity},{refill},statement_timestamp()+interval '1 day',statement_timestamp(),FALSE)
+      ON CONFLICT(bucket_key) DO UPDATE SET
+        tokens=0,
+        capacity=EXCLUDED.capacity,
+        refill_per_second=EXCLUDED.refill_per_second,
+        refilled_at=statement_timestamp()+interval '1 day',
+        updated_at=statement_timestamp(),
+        last_allowed=FALSE;
+    """)
+    try:
+        status, body = http(
+            base_url, "POST", "/v1/conversations/rate-limit-probe/messages", "alice",
+            {"operation_key": "rate-limit-probe-" + uuid.uuid4().hex, "payload": "probe"}
+        )
+        if status != 429 or not isinstance(body, dict) or body.get("error") != "rate limit exceeded":
+            raise RuntimeError(f"shared message-write rate limit was not enforced: status={status}, body={body}")
+        return {"status": status, "retry_after_seconds": body.get("retry_after_seconds"), "bucket_key_hmac_prefix": bucket_key[:12]}
+    finally:
+        psql(database_url, f"DELETE FROM api_rate_limit_buckets WHERE bucket_key='{bucket_key}'")
 
 
 def http(base, method, path, account=None, payload=None, timeout=5):
@@ -308,6 +339,7 @@ def main():
         process, log = start_server(command, env, args.log)
         wait_health(args.base_url, process, args.log)
         ensure_test_sessions(args.database_url)
+        evidence["rate_limit_probe"] = assert_rate_limit_enforced(args.database_url, args.base_url)
 
         # Isolated disposable test fixture and trigger: only this conversation pauses.
         psql(args.database_url, f"""
