@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { SseConnectionRegistry } from "../src/sse-limits.js";
 
 test("SSE registry enforces global, per-account and per-peer limits", () => {
-  const registry = new SseConnectionRegistry(3, 2, 2);
+  const registry = new SseConnectionRegistry(4, 2, 2);
   const a1 = registry.tryAcquire("alice", "peer-a");
   const a2 = registry.tryAcquire("alice", "peer-b");
   assert.ok(a1.lease);
@@ -12,19 +12,21 @@ test("SSE registry enforces global, per-account and per-peer limits", () => {
 
   const b1 = registry.tryAcquire("bob", "peer-a");
   assert.ok(b1.lease);
-  assert.equal(registry.tryAcquire("carol", "peer-c").rejectedBy, "global");
-  assert.equal(registry.activeConnections, 3);
+  assert.equal(registry.tryAcquire("carol", "peer-a").rejectedBy, "ip");
+  const b2 = registry.tryAcquire("bob", "peer-c");
+  assert.ok(b2.lease);
+  assert.equal(registry.tryAcquire("dave", "peer-d").rejectedBy, "global");
+  assert.equal(registry.activeConnections, 4);
 
   a1.lease.release();
   const c1 = registry.tryAcquire("carol", "peer-a");
-  assert.equal(c1.rejectedBy, "ip");
-  const c2 = registry.tryAcquire("carol", "peer-c");
-  assert.ok(c2.lease);
-  assert.equal(registry.activeConnections, 3);
+  assert.ok(c1.lease);
+  assert.equal(registry.activeConnections, 4);
 
   a2.lease.release();
   b1.lease.release();
-  c2.lease.release();
+  b2.lease.release();
+  c1.lease.release();
   assert.equal(registry.activeConnections, 0);
 });
 
@@ -35,7 +37,9 @@ test("SSE connection lease release is idempotent and frees account and peer slot
   first.lease.release();
   first.lease.release();
   assert.equal(registry.activeConnections, 0);
-  assert.ok(registry.tryAcquire("alice", "peer-a").lease);
+  const second = registry.tryAcquire("alice", "peer-a");
+  assert.ok(second.lease);
+  second.lease.release();
 });
 
 test("SSE registry rejects invalid limits", () => {
