@@ -184,6 +184,7 @@ class OutboxScheduler(
 @Component
 class TestIdentityGuard(
     private val jdbc:JdbcTemplate,
+    private val rateLimits:RateLimitStore,
     @Value("\${JETSON_ALLOW_TEST_IDENTITY:false}") private val allowTestIdentity:Boolean,
     @Value("\${NODE_ENV:}") private val nodeEnv:String
 ) : OncePerRequestFilter() {
@@ -198,6 +199,8 @@ class TestIdentityGuard(
             filterChain.doFilter(request,response)
             return
         }
+        if(!enforceRateLimit(response,"ip:api:"+(request.remoteAddr ?: "unknown"),300.0,10.0)) return
+
         val authorization=request.getHeader("Authorization")
         val account = if(authorization != null) {
             bearerPattern.matchEntire(authorization)?.groupValues?.get(1)?.let { authenticate(it) }
@@ -211,8 +214,37 @@ class TestIdentityGuard(
             response.writer.write("""{"error":"authentication required"}""")
             return
         }
+        if(!enforceRateLimit(response,"account:"+account,120.0,2.0)) return
+        if(request.method.equals("POST",ignoreCase=true) &&
+            Regex("^/v1/conversations/[^/]+/messages$").matches(request.requestURI) &&
+            !enforceRateLimit(response,"account:message-write:"+account,30.0,1.0)) return
+
         request.setAttribute("authenticatedAccount",account)
         filterChain.doFilter(request,response)
+    }
+
+    private fun enforceRateLimit(
+        response:HttpServletResponse,
+        key:String,
+        capacity:Double,
+        refillPerSecond:Double
+    ):Boolean {
+        val result=try {
+            rateLimits.consume(key,capacity,refillPerSecond)
+        } catch(_:Exception) {
+            response.status=503
+            response.contentType="application/json"
+            response.writer.write("""{"error":"temporarily unavailable"}""")
+            return false
+        }
+        if(!result.allowed) {
+            response.status=429
+            response.setHeader("Retry-After",result.retryAfterSeconds.toString())
+            response.contentType="application/json"
+            response.writer.write("""{"error":"rate limit exceeded","retry_after_seconds":${result.retryAfterSeconds}}""")
+            return false
+        }
+        return true
     }
 
     private fun authenticate(token:String):String? {
