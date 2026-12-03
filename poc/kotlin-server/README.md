@@ -22,7 +22,7 @@ Requires JDK 21+, Maven 3.9+ and PostgreSQL 17+.
     mvn -B test
     mvn spring-boot:run
 
-The schema is initialized from classpath SQL at startup. Tests disable the scheduled worker for deterministic fixtures. Test identity is supplied with X-Test-Account and is trivially spoofable. Never expose this service publicly.
+The schema is initialized from classpath SQL at startup. Tests disable the scheduled worker for deterministic fixtures. The test-only `X-Test-Account` shim is accepted only when `JETSON_ALLOW_TEST_IDENTITY=true` and `NODE_ENV` is not `production`; it is disabled by default, and the CI production-mode smoke test verifies HTTP 401 for a spoofed header even when the opt-in flag is set. This guard is not production authentication: no bearer-session auth exists in this PoC. Never expose this service publicly.
 
 ## Endpoints
 
