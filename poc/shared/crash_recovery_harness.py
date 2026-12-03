@@ -7,10 +7,12 @@ rollback, waits for lease expiry, restarts the same executable and verifies
 one durable inbox row plus idempotent client retry.
 """
 import argparse
+import hashlib
 from http.client import HTTPConnection
 import json
 import os
 import platform
+import secrets
 import shlex
 import signal
 import subprocess
@@ -31,11 +33,43 @@ def psql(database_url, sql, capture=True):
     return result.stdout.strip() if capture else ""
 
 
+TEST_TOKENS = {}
+
+def auth_headers(account):
+    token = TEST_TOKENS.get(account)
+    if token:
+        return {"Authorization": f"Bearer {token}"}
+    return {"X-Test-Account": account}
+
+
+def ensure_test_sessions(database_url):
+    for account in ("alice", "bob", "carol", "mallory"):
+        token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        display_name = account.capitalize()
+        psql(database_url, f"""
+          INSERT INTO accounts(id,username,password_hash,display_name)
+          VALUES ('{account}','{account}','test-only-not-a-password-hash','{display_name}')
+          ON CONFLICT(id) DO UPDATE SET
+            username=EXCLUDED.username,
+            password_hash=EXCLUDED.password_hash,
+            display_name=EXCLUDED.display_name;
+          INSERT INTO sessions(token_hash,account_id,expires_at)
+          VALUES ('{token_hash}','{account}',now()+interval '1 day')
+          ON CONFLICT(token_hash) DO UPDATE SET
+            account_id=EXCLUDED.account_id,
+            expires_at=EXCLUDED.expires_at,
+            revoked_at=NULL;
+        """)
+        TEST_TOKENS[account] = token
+        os.environ[f"JETSON_TEST_TOKEN_{account.upper()}"] = token
+
+
 def http(base, method, path, account=None, payload=None, timeout=5):
     data = None if payload is None else json.dumps(payload).encode()
     headers = {"Content-Type": "application/json"}
     if account:
-        headers["X-Test-Account"] = account
+        headers.update(auth_headers(account))
     req = urllib.request.Request(base.rstrip("/") + path, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as response:
@@ -93,7 +127,7 @@ def post_without_reading_response(base, path, account, payload):
     connection = HTTPConnection(parsed.hostname, parsed.port, timeout=5)
     body = json.dumps(payload).encode()
     connection.request("POST", path, body=body,
-                       headers={"Content-Type": "application/json", "X-Test-Account": account})
+                       headers={"Content-Type": "application/json", **auth_headers(account)})
     return connection
 
 
@@ -273,6 +307,7 @@ def main():
     try:
         process, log = start_server(command, env, args.log)
         wait_health(args.base_url, process, args.log)
+        ensure_test_sessions(args.database_url)
 
         # Isolated disposable test fixture and trigger: only this conversation pauses.
         psql(args.database_url, f"""
