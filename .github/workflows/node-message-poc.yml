@@ -119,7 +119,7 @@ jobs:
         env:
           PORT: "8081"
           NODE_ENV: test
-          JETSON_ALLOW_TEST_IDENTITY: "true"
+          JETSON_ALLOW_TEST_IDENTITY: "false"
           JETSON_TEST_RATE_LIMIT_SCALE: "1000"
           DATABASE_POOL_MAX: "30"
           DELIVERY_WORKER_CONCURRENCY: "12"
