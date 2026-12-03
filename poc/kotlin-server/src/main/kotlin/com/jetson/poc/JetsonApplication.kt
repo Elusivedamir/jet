@@ -10,6 +10,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator
 import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.beans.factory.DisposableBean
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.annotation.JsonSerialize
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer
@@ -23,6 +24,8 @@ import org.springframework.http.ResponseEntity
 import java.sql.ResultSet
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 
 @SpringBootApplication
 @EnableScheduling
@@ -82,7 +85,7 @@ class MessageStore(private val jdbc:JdbcTemplate, manager:PlatformTransactionMan
         return jdbc.query("SELECT id AS message_id,conversation_id,sender_id,operation_key,payload,position FROM messages WHERE conversation_id=? AND position>? ORDER BY position LIMIT ?",{rs,_->map(rs)},conversation,after,limit)
     }
 
-    fun claim(limit:Int=20,leaseMs:Long=15000):List<Claimed> {
+    fun claim(limit:Int=40,leaseMs:Long=30000):List<Claimed> {
         val token=UUID.randomUUID().toString()
         return jdbc.query("""WITH candidates AS (
             SELECT id FROM delivery_outbox WHERE available_at<=now()
@@ -138,11 +141,25 @@ class MessageStore(private val jdbc:JdbcTemplate, manager:PlatformTransactionMan
 
 @Service
 @ConditionalOnProperty(name=["jet.worker.enabled"], havingValue="true", matchIfMissing=true)
-class OutboxScheduler(private val store:MessageStore) {
+class OutboxScheduler(private val store:MessageStore) : DisposableBean {
+    private val workers=Executors.newFixedThreadPool(4)
+
     @Scheduled(fixedDelay=250)
     fun poll() {
-        try { store.claim().forEach { item -> try { store.dispatch(item) } catch(e:Exception) { store.retry(item,e) } } }
-        catch(_:Exception) { /* transient DB failure; next poll retries */ }
+        try {
+            val items=store.claim(40,30000)
+            val tasks=items.map { item ->
+                Callable {
+                    try { store.dispatch(item) }
+                    catch(e:Exception) { store.retry(item,e) }
+                }
+            }
+            workers.invokeAll(tasks).forEach { it.get() }
+        } catch(_:Exception) { /* transient DB failure; next poll retries */ }
+    }
+
+    override fun destroy() {
+        workers.shutdownNow()
     }
 }
 
