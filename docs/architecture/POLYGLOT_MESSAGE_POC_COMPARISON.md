@@ -12,6 +12,8 @@
 | Worker claim with `SKIP LOCKED` and lease fencing | Yes | Yes | Yes |
 | Recipient inbox and acknowledgement | Yes | Yes | Yes |
 | HTTP send/history/SSE/ack PoC | Yes | Yes | Yes |
+| Canonical decimal cursor validation (including no leading zeroes) | Yes | Yes | Yes |
+| JSON `{ "error": "..." }` envelope for shared tested failures | Yes | Yes | Yes |
 | Production authentication | Session bearer tokens in Node PoC; production deployment hardening still open | No; spoofable `X-Test-Account` shim | No; spoofable `X-Test-Account` header |
 | General API rate limiting | Shared PostgreSQL token buckets in Node | Not implemented in this PoC | Not implemented in this PoC |
 | Group/multi-recipient delivery | Broader product-oriented schema and application logic | Exactly one recipient in the tested PoC | Exactly one recipient in the tested PoC |
@@ -28,12 +30,12 @@
 
 ## Validation already present
 
-The shared CI workflow exercises the three language implementations against PostgreSQL and runs common delivery/recovery probes. Each language also has implementation-specific tests. Treat CI as evidence for the tested scenarios only; it is not evidence of production authentication, SSE capacity, cross-language feature parity, or a completed security review.
+The shared CI workflow exercises the three language implementations against PostgreSQL and runs common delivery/recovery probes. The v1 harness now checks canonical decimal cursor syntax (including rejection of leading zeroes), exact large-cursor handling, and the JSON error envelope for the shared 400/403/409 cases. Error message text is diagnostic and is not a stable machine code. Each language also has implementation-specific tests. Treat CI as evidence for the tested scenarios only; it is not evidence of production authentication, SSE capacity, cross-language feature parity, or a completed security review.
 
 ## Next engineering sequence
 
-1. Define the canonical versioned message API and event envelope.
-2. Add automated schema/contract conformance tests for every language.
+1. Extend the existing v1 contract to cover the remaining request, response, and event-envelope details before any service substitution.
+2. Expand automated schema/contract conformance tests beyond the currently exercised one-recipient message flow.
 3. Introduce a shared authentication and authorization boundary before enabling Go/Kotlin HTTP services outside isolated test environments.
 4. Define and enforce connection/resource budgets for SSE, including slow-client tests.
 5. Run cross-language load, failover and replay tests against the same PostgreSQL contract.
