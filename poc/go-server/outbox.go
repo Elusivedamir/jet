@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -138,15 +139,24 @@ func RunOutboxWorker(ctx context.Context, store *Store, poll time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			items, err := store.ClaimOutbox(ctx, 20, 15*time.Second)
+			items, err := store.ClaimOutbox(ctx, 40, 30*time.Second)
 			if err != nil {
 				continue
 			}
+			semaphore := make(chan struct{}, 4)
+			var workers sync.WaitGroup
 			for _, item := range items {
-				if err := store.Dispatch(ctx, item); err != nil {
-					_ = store.RetryOutbox(ctx, item, err)
-				}
+				workers.Add(1)
+				go func(item ClaimedDelivery) {
+					defer workers.Done()
+					semaphore <- struct{}{}
+					defer func() { <-semaphore }()
+					if err := store.Dispatch(ctx, item); err != nil {
+						_ = store.RetryOutbox(ctx, item, err)
+					}
+				}(item)
 			}
+			workers.Wait()
 		}
 	}
 }
