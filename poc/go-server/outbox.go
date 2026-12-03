@@ -18,7 +18,7 @@ type ClaimedDelivery struct {
 }
 
 func (s *Store) ClaimOutbox(ctx context.Context, batchSize int, lease time.Duration) ([]ClaimedDelivery, error) {
-	if batchSize < 1 || batchSize > 100 || lease < time.Second {
+	if batchSize < 1 || batchSize > 500 || lease < time.Second {
 		return nil, ErrInvalidRequest
 	}
 	token, err := newID()
@@ -131,7 +131,7 @@ func (s *Store) RetryOutbox(ctx context.Context, item ClaimedDelivery, cause err
 	return nil
 }
 
-func RunOutboxWorker(ctx context.Context, store *Store, poll time.Duration) {
+func RunOutboxWorker(ctx context.Context, store *Store, poll time.Duration, batchSize, concurrency int, lease time.Duration) {
 	ticker := time.NewTicker(poll)
 	defer ticker.Stop()
 	for {
@@ -139,11 +139,11 @@ func RunOutboxWorker(ctx context.Context, store *Store, poll time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			items, err := store.ClaimOutbox(ctx, 40, 30*time.Second)
+			items, err := store.ClaimOutbox(ctx, batchSize, lease)
 			if err != nil {
 				continue
 			}
-			semaphore := make(chan struct{}, 4)
+			semaphore := make(chan struct{}, concurrency)
 			var workers sync.WaitGroup
 			for _, item := range items {
 				workers.Add(1)
