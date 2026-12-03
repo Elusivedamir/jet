@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://jetson.invalid/contracts/message.v1.schema.json",
+  "$id": "urn:jetson:message:v1",
   "title": "Jetson Message v1",
   "description": "Shared message representation returned by send/history and emitted as SSE event data by the polyglot persistence PoCs.",
   "type": "object",
