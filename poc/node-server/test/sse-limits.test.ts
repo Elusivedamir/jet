@@ -46,3 +46,34 @@ test("SSE registry rejects invalid limits", () => {
   assert.throws(() => new SseConnectionRegistry(0, 1, 1), /maxGlobal/);
   assert.throws(() => new SseConnectionRegistry(1, 1.5, 1), /maxPerAccount/);
 });
+
+test("SSE drain closes active streams and rejects new admissions", () => {
+  const registry = new SseConnectionRegistry(3, 2, 2);
+  const admission = registry.tryAcquire("alice", "peer-a");
+  assert.ok(admission.lease);
+  let closed = 0;
+  admission.lease.setCloseHandler(() => {
+    closed += 1;
+    admission.lease.release();
+  });
+
+  registry.beginDrain();
+  registry.beginDrain();
+  assert.equal(closed, 1);
+  assert.equal(registry.activeConnections, 0);
+  assert.equal(registry.tryAcquire("bob", "peer-b").rejectedBy, "global");
+});
+
+test("SSE drain invokes a close handler registered after draining starts", () => {
+  const registry = new SseConnectionRegistry(2, 1, 1);
+  const admission = registry.tryAcquire("alice", "peer-a");
+  assert.ok(admission.lease);
+  registry.beginDrain();
+  let closed = 0;
+  admission.lease.setCloseHandler(() => {
+    closed += 1;
+    admission.lease.release();
+  });
+  assert.equal(closed, 1);
+  assert.equal(registry.activeConnections, 0);
+});

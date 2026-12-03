@@ -24,6 +24,7 @@ Jetson Messenger is being developed from the approved product baseline. The owne
 - [Agent task 02 — CRM and campaigns](docs/agent/tasks/AGENT_TASK_02_CRM_CAMPAIGNS.md)
 - [Agent task 03 — security, licenses and operations](docs/agent/tasks/AGENT_TASK_03_SECURITY_LICENSES_OPERATIONS.md)
 - [Business-offer consent, dispatch and recipient visibility invariants](docs/architecture/BUSINESS_OFFER_CONSENT_AND_DELIVERY.md)
+- [Node durable-message PoC and SSE connection controls](poc/node-server/README.md)
 - [Production readiness and release gates — current status NO-GO](docs/architecture/PRODUCTION_READINESS.md)
 - [Campaign dispatch queue design draft — not implemented](docs/architecture/CAMPAIGN_DISPATCH_DRAFT.md)
 - [Consolidated discovery index — 1,185 candidates](docs/research/CONSOLIDATED_DISCOVERY_INDEX.md)

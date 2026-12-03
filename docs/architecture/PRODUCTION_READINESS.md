@@ -12,7 +12,7 @@
 | Authentication/session lifecycle | Partial; not production-certified | Credential flow, secure issuance, rotation, revocation, expiry, recovery and abuse tests |
 | Authorization | PoC membership checks only | Complete resource/action matrix and negative tests for every endpoint |
 | API abuse controls | Shared PostgreSQL HMAC buckets exist; policy parity incomplete | Route budgets, trusted proxy/IP rules, distributed load tests and operational tuning |
-| SSE resource protection | Open | Per-account/IP caps, global admission, slow-client/backpressure tests and bounded resources |
+| SSE resource protection | Partial: Node process-local guard; Go/Kotlin open | Per-account/IP caps, global admission, slow-client/backpressure tests and bounded resources |
 | Message durability | PoC crash/restart scenarios exist | Release-candidate fault tests, retention policy and replay/duplicate semantics |
 | Database operations | Open | Versioned migrations, backup/restore drills, retention, recovery objectives and runbooks |
 | Observability | Open | Structured logs, metrics, traces, dashboards, alerts and incident runbooks |
@@ -57,7 +57,9 @@
 
 ## 4. SSE and long-lived connection safety
 
-- [ ] Enforce global, per-account and per-IP concurrent connection limits.
+- [ ] Enforce global, per-account and per-IP concurrent connection limits across all replicas.
+- [ ] Replace process-local admission counters with shared distributed leases before horizontal scaling/public deployment.
+- [ ] Add equivalent connection caps to Go/Kotlin if they remain deployment candidates.
 - [ ] Bound file descriptors, goroutines/threads, buffers, per-client queues and database work.
 - [ ] Define idle timeout, heartbeat, maximum stream lifetime and graceful shutdown.
 - [ ] Test slow readers, disconnected clients, reconnect storms and repeated auth failures.
@@ -65,7 +67,7 @@
 - [ ] Define stream admission response and retry/backoff guidance.
 - [ ] Test cursor validation, Last-Event-ID precedence, replay boundaries and duplicate handling under reconnect races.
 
-**Current evidence / limitation:** SSE endpoints and cursor/reconnect contract probes exist. Connection admission caps and production capacity under slow clients are not certified. Ordinary API token buckets do not bound concurrent open streams.
+**Current evidence / limitation:** Node now has per-process global/account/IP admission limits, a 15-minute stream lifetime, sequential polling, backpressure-triggered close and SIGTERM drain. Its defaults are 1000 streams per process, 5 per account and 20 per transport-peer IP. The admission counters are in memory, so limits multiply across replicas and are not a distributed quota. Go and Kotlin still have no equivalent stream caps. Slow-reader and multi-replica integration tests are not yet present. Ordinary API token buckets do not bound concurrent open streams.
 
 ## 5. Message durability and worker recovery
 

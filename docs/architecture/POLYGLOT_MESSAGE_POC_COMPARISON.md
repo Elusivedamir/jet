@@ -20,13 +20,13 @@
 | General API rate limiting | Shared PostgreSQL HMAC token buckets; broader route-specific budgets | Shared PostgreSQL HMAC token buckets for IP, account and message writes | Shared PostgreSQL HMAC token buckets for IP, account and message writes |
 | Group/multi-recipient delivery | Broader product-oriented schema and application logic | Exactly one recipient in the tested PoC | Exactly one recipient in the tested PoC |
 | Business, contacts, channels and consent workflows | Present as Node PoC features | Out of scope | Out of scope |
-| SSE connection admission / per-account stream cap | Not yet certified | Not yet certified | Not yet certified |
+| SSE connection admission / per-account stream cap | In-process global/account/IP guard; not distributed | Not implemented | Not implemented |
 
 ## Security findings and required gates
 
 1. **Do not expose Go or Kotlin HTTP PoCs publicly.** Both now validate Node-issued bearer sessions against the shared `accounts` / `sessions` tables, but neither issues credentials nor owns the full session lifecycle. Their `X-Test-Account` shim is disabled by default and accepted only with `JETSON_ALLOW_TEST_IDENTITY=true` outside `NODE_ENV=production`; CI exercises bearer validation and verifies that spoofed headers receive HTTP 401 when the shim is disabled. Complete credential issuance, token rotation/revocation, and deployment hardening before public use.
 2. **Keep rate-limit policy parity under review.** Node, Go and Kotlin now use the same PostgreSQL HMAC bucket schema and key derivation for transport-peer IP, authenticated-account and message-write budgets. Node still has additional route-specific budgets for contacts, channels, searches, CRM and membership changes; those are not yet implemented in the narrow Go/Kotlin PoCs. All three fail closed when the shared limiter is unavailable. Production requires the same `RATE_LIMIT_HASH_SECRET` (at least 32 bytes) across services.
-3. **SSE needs explicit resource controls.** All three prototypes can hold long-lived streams. Before public use, add connection admission limits, per-account and per-IP caps, bounded worker/thread usage, idle/disconnect handling, and load tests under slow clients. Request token buckets alone do not bound concurrent open streams.
+3. **SSE resource controls are incomplete and asymmetric.** Node now has an in-process global/account/IP admission guard, a 15-minute stream lifetime, sequential polling, backpressure-triggered close and SIGTERM drain. Those counters are not shared across replicas, and slow-reader/multi-replica integration tests are still open. Go and Kotlin have no equivalent connection caps. All three still need distributed admission, per-account/per-IP caps across replicas, bounded worker/thread usage and slow-client/reconnect load tests before public use. Request token buckets alone do not bound concurrent open streams.
 4. **Align message contracts before service substitution.** Go and Kotlin currently implement the narrow one-recipient delivery PoC. Node has additional product schema and workflows. Define versioned request/response/event schemas and compatibility tests before routing the same production traffic across languages.
 5. **Keep the public campaign dispatcher disabled.** The Node PoC has a global kill switch and global/per-business dispatch budgets, but billing/entitlement, explicit confirmation, adaptive abuse controls, moderation and legal/product launch approvals remain separate prerequisites.
 
@@ -79,6 +79,6 @@ Treat CI as evidence for the tested scenarios only; it is not evidence of produc
 1. Extend the existing v1 contract to cover the remaining request, response, and event-envelope details before any service substitution.
 2. Expand automated schema/contract conformance tests beyond the currently exercised one-recipient message flow.
 3. Introduce a shared authentication and authorization boundary before enabling Go/Kotlin HTTP services outside isolated test environments.
-4. Define and enforce connection/resource budgets for SSE, including slow-client tests.
+4. Add distributed SSE admission and equivalent connection/resource budgets across retained implementations, including slow-client and multi-replica tests.
 5. Run cross-language load, failover and replay tests against the same PostgreSQL contract.
 6. Keep release and campaign-dispatch gates closed until security, legal and product approvals are recorded.

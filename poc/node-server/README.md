@@ -4,10 +4,9 @@
 
 ## Latest completed CI evidence
 
-GitHub Actions run [46400038172](https://github.com/Elusivedamir/jet/actions/runs/46400038172), commit `abccbc2b6fe9bb1cdd41edadb8af36f80953ed22`, passed the reproducible install, PostgreSQL integration suite (56/56 tests), direct executable build, production test-identity guard, HTTP rate-limit checks, hard crash/restart harness, npm audit and Trivy scan. The shared API token-bucket tests passed, including concurrent claims and fractional refill accounting. The production-mode HTTP checks verified both account-scoped 429/Retry-After behavior and that changing `X-Forwarded-For` does not bypass the transport-peer IP bucket. npm audit reported zero vulnerabilities across 25 dependencies; Trivy reported zero vulnerabilities.
+Exact-head GitHub Actions run [#47154726219](https://github.com/Elusivedamir/jet/actions/runs/47154726219), commit `ebb6d8b890e9e3127e7b7cf53c78b22f895a6e99`, passed the reproducible `npm ci`, TypeScript build, PostgreSQL integration suite (59/59 tests), direct executable build, production test-identity guard, all three hard crash/restart cases, shared v1 contract and benchmark, npm audit/license inventory, and Trivy vulnerability/license scan. The run archived evidence artifact [15751696594](https://github.com/Elusivedamir/jet/actions/runs/47154726219/artifacts/15751696594). The SSE connection-admission unit tests passed as part of the 59-test suite.
 
-The crash/restart harness passed all three recovery cases. Its separate 30-second, concurrency-16 soak recorded 18,855 successful requests (628.21 req/s), p50 17.507 ms, p95 74.101 ms, p99 114.24 ms and zero request errors. A separate three-round concurrent write probe recorded median 562.86 req/s. These are short, hosted-runner PoC measurements, not production capacity or SLO claims; the runner had four logical CPUs and PostgreSQL resource use is not included in the server RSS sample.
-
+This remains a research PoC. The crash/benchmark harness proves only its specified scenarios; it does not certify production capacity, distributed SSE limits, multi-replica behavior, backup/restore or production SLOs.
 
 ## Durable messaging contract
 
@@ -17,6 +16,19 @@ The crash/restart harness passed all three recovery cases. Its separate 30-secon
 - Dispatch atomically creates recipient inbox row and completes the outbox item.
 - SSE endpoint resumes from Last-Event-ID or after; recipient acknowledgement is persisted separately.
 - Retry uses bounded exponential delay and terminal failure after eight attempts.
+
+## SSE connection controls (Node PoC)
+
+The Node prototype applies an in-process admission guard before opening each conversation event stream:
+
+- `SSE_MAX_CONNECTIONS`: 1000 concurrent streams per process (default).
+- `SSE_MAX_CONNECTIONS_PER_ACCOUNT`: 5 streams per account per process (default).
+- `SSE_MAX_CONNECTIONS_PER_IP`: 20 streams per transport-peer IP per process (default).
+- `SSE_MAX_LIFETIME_MS`: 900000 ms / 15 minutes per stream (default; accepted range 60 seconds–1 hour).
+
+The stream verifies conversation membership before admission. Polling is sequential (no overlapping interval callbacks), runs every 750 ms and fetches at most 25 messages per pass. If `ServerResponse.write` signals backpressure, the stream is closed instead of allowing an unbounded per-client response buffer; clients reconnect using the last delivered `Last-Event-ID`. Leases are released on close, error, maximum lifetime or SIGTERM drain. SIGTERM stops new stream admissions and closes active SSE streams before the HTTP server finishes shutting down.
+
+**Important boundary:** these counters are process-local. With multiple Node replicas, each replica has its own limits; they are not a distributed/global quota. The current transport-peer IP key also depends on the network topology and trusted-proxy configuration. A production multi-replica deployment needs shared distributed admission leases and explicit proxy identity rules. The Go and Kotlin comparison PoCs do not yet implement equivalent SSE connection caps. The unit tests cover admission boundaries, release idempotency and drain behavior; slow-reader and multi-replica integration tests remain open.
 
 ## Account and session PoC
 

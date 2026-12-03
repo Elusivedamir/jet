@@ -395,6 +395,7 @@ const server=createServer(async(req,res)=>{
         admission.lease!.release();
       };
       const lifetimeTimer=setTimeout(()=>{cleanup();res.end();},sseMaxLifetimeMs);
+      admission.lease!.setCloseHandler(()=>{cleanup();res.end();});
       const poll=async()=>{
         if(closed||polling)return;
         polling=true;
@@ -531,4 +532,4 @@ const server=createServer(async(req,res)=>{
   }
 });
 server.listen(Number(process.env.PORT??8081),"0.0.0.0");
-process.on("SIGTERM",()=>{abort.abort();server.close(()=>void pool.end());});
+process.on("SIGTERM",()=>{sseConnections.beginDrain();abort.abort();server.close(()=>void pool.end());});
