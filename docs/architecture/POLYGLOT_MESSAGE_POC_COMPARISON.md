@@ -11,6 +11,7 @@
 | Conversation sequence | Yes | Yes | Yes |
 | Worker claim with `SKIP LOCKED` and lease fencing | Yes | Yes | Yes |
 | Default outbox worker: poll / batch / concurrency / lease | 250 ms / 40 / 4 / 30 s | 250 ms / 40 / 4 / 30 s | 250 ms / 40 / 4 / 30 s |
+| CI benchmark profile: poll / batch / concurrency / lease / max DB pool | 250 ms / 120 / 12 / 30 s / 30 | 250 ms / 120 / 12 / 30 s / 30 | 250 ms / 120 / 12 / 30 s / 30 |
 | Recipient inbox and acknowledgement | Yes | Yes | Yes |
 | HTTP send/history/SSE/ack PoC | Yes | Yes | Yes |
 | Canonical decimal cursor validation (including no leading zeroes) | Yes | Yes | Yes |
@@ -33,7 +34,7 @@
 
 The shared CI workflow exercises the three language implementations against PostgreSQL and runs common delivery/recovery probes. The v1 harness now checks canonical decimal cursor syntax (including rejection of leading zeroes), exact large-cursor handling, and the JSON error envelope for the shared 400/403/409 cases. Error message text is diagnostic and is not a stable machine code. Each language also has implementation-specific tests.
 
-The worker defaults are now aligned at 250 ms polling, batches of 40, four concurrent dispatches and 30-second leases. Earlier CI benchmark artifacts were collected before this alignment (Go/Kotlin processed batches serially while Node used four concurrent dispatches), so those measurements must not be used as a language-performance ranking. A fresh aligned run was completed at commit `a74d2b1d1fc325f0b20add27f387ceb71aea0718`:
+The runtime defaults are aligned at 250 ms polling, batches of 40, four concurrent dispatches and 30-second leases. The CI benchmark profile intentionally overrides all three runtimes to 250 ms / 120 / 12 / 30 s and a 30-connection database pool. The first fixed-queue benchmark run exposed a CI configuration mismatch: Node already used that larger profile, while Go and Kotlin remained at runtime defaults. Its 5,000-row drain results (Node 353.73/s, Go 159.93/s, Kotlin 149.73/s) are therefore not a valid language comparison. Go and Kotlin now read the same worker/pool settings from environment variables, and CI is rerunning the benchmark on the common profile.
 - Node: [run 47057913581](https://github.com/Elusivedamir/jet/actions/runs/47057913581), artifact `15696267011`
 - Go: [run 47057913500](https://github.com/Elusivedamir/jet/actions/runs/47057913500), artifact `15696661733`
 - Kotlin: [run 47057913559](https://github.com/Elusivedamir/jet/actions/runs/47057913559), artifact `15696695760`
