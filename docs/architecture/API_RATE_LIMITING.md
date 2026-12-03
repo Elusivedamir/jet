@@ -34,6 +34,20 @@ Every request under `/v1/*` consumes a PostgreSQL-backed token bucket. The bucke
 - Old bucket rows are opportunistically pruned after 256 consume operations; the cleanup is not part of the decision path.
 - The limiter uses `req.socket.remoteAddress`. It does not trust `X-Forwarded-For` or other forwarding headers. A deployment behind a reverse proxy must define and enforce a trusted-proxy boundary before client-IP forwarding can be used.
 
+## SSE connection admission (Node PoC)
+
+Long-lived event streams use a separate shared lease table, `sse_connection_leases`, in addition to the request token buckets. Admission is serialized with a PostgreSQL transaction-scoped advisory lock so concurrent Node replicas make one atomic global/account/peer decision.
+
+- Defaults: 1000 total streams across Node replicas, 5 per account and 20 per transport-peer IP.
+- Each lease expires after 30 seconds and is renewed every 10 seconds while its stream is active. Expired leases are pruned during new admission; a hard process crash therefore releases capacity after the TTL.
+- Account and peer keys are HMAC-SHA-256 digests using `RATE_LIMIT_HASH_SECRET`; raw identifiers are not stored in the lease table. All Node replicas must share the same secret. Coordinate secret rotation because it changes account/peer lease identity while old leases remain until expiry.
+- Per-account and per-peer exhaustion returns HTTP 429; global exhaustion or a PostgreSQL admission failure returns HTTP 503. The admission store fails closed.
+- The in-process guard is defense in depth. The shared PostgreSQL lease is the cross-replica quota.
+- The peer key is `req.socket.remoteAddress`; forwarded headers are not trusted. Reverse-proxy deployments must establish a trusted-proxy boundary before deriving a client IP from forwarded headers.
+- Go and Kotlin comparison PoCs do not yet implement this connection-admission mechanism.
+
+The Node integration tests exercise concurrent admissions through independent store instances, global/account/peer caps, lease renewal, expiry, release and HMAC-only key storage. Full multi-process HTTP/SSE and slow-reader load tests remain open.
+
 ## Verification
 
 The Node test suite covers concurrent claims against one shared bucket, refill behavior including fractional token preservation after a denial, keyed HMAC identifier storage and production secret validation. The production-mode HTTP integration step also verifies the account-scoped contact-request burst limit (sixth request returns 429 with `Retry-After`) and proves that changing `X-Forwarded-For` cannot rotate around the transport-peer IP bucket.
