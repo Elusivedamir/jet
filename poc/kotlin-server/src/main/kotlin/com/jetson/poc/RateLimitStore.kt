@@ -48,7 +48,7 @@ class RateLimitStore(
         val row=jdbc.queryForMap(
             """
             INSERT INTO api_rate_limit_buckets(bucket_key,tokens,capacity,refill_per_second,refilled_at,updated_at,last_allowed)
-            VALUES(?,?-1,?,?,statement_timestamp(),statement_timestamp(),TRUE)
+            VALUES(?, ? - 1, ?, ?, statement_timestamp(), statement_timestamp(), TRUE)
             ON CONFLICT(bucket_key) DO UPDATE SET
                 capacity=EXCLUDED.capacity,
                 refill_per_second=EXCLUDED.refill_per_second,
@@ -68,7 +68,7 @@ class RateLimitStore(
                     GREATEST(0,EXTRACT(EPOCH FROM (statement_timestamp()-api_rate_limit_buckets.refilled_at))) * EXCLUDED.refill_per_second)>=1,
                 refilled_at=statement_timestamp(),
                 updated_at=statement_timestamp()
-            RETURNING last_allowed AS allowed,tokens,refill_per_second
+            RETURNING last_allowed AS allowed,tokens::double precision AS tokens,refill_per_second::double precision AS refill_per_second
             """.trimIndent(),
             bucketKey,capacity*scale,capacity*scale,refillPerSecond*scale
         )
