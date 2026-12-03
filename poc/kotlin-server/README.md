@@ -32,3 +32,7 @@ The schema is initialized from classpath SQL at startup. Tests disable the sched
 - POST /v1/messages/{id}/ack — recipient acknowledgement.
 
 Exactly one recipient besides the sender is supported. No production auth, migrations, E2EE, abuse controls, load benchmark or release readiness is claimed. CI runs Maven in strict checksum mode (`-C`), captures the resolved dependency tree and generates a CycloneDX SBOM. Maven still has no committed full transitive dependency lock; reproducibility review remains open.
+
+## Dependency licensing
+
+The exact PR-head SBOM currently flags `jakarta.annotation-api:2.1.1` for review (EPL-2.0 / GPL-2.0-with-classpath-exception). It is brought in through `spring-boot-starter-web` and is required by the embedded Tomcat runtime; do not exclude it without a compatible replacement and passing startup/crash-recovery tests. The conservative license gate remains intentionally red pending an explicit legal/product decision. See [the dependency license review](../../docs/architecture/DEPENDENCY_LICENSE_REVIEW.md) for the exact-head evidence and decision record.
