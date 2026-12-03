@@ -24,9 +24,9 @@ def auth_headers(account):
     return {"X-Test-Account": account}
 
 
-def request(base, method, path, account, payload=None):
+def request(base, method, path, account, payload=None, extra_headers=None):
     data = None if payload is None else json.dumps(payload).encode()
-    headers = {"Content-Type": "application/json", **auth_headers(account)}
+    headers = {"Content-Type": "application/json", **auth_headers(account), **(extra_headers or {})}
     req = urllib.request.Request(
         base.rstrip("/") + path,
         data=data,
@@ -194,6 +194,14 @@ def main():
             base, "GET", f"/v1/conversations/{conversation}/{endpoint}", "alice"
         )
         assert_error_v1(status, body, 400, f"non-canonical cursor {endpoint}")
+
+    # Last-Event-ID takes precedence over the query cursor, including when the
+    # header itself is invalid; the server must not silently fall back to after=0.
+    status, body = request(
+        base, "GET", f"/v1/conversations/{conversation}/events?after=0", "alice",
+        extra_headers={"Last-Event-ID": "01"},
+    )
+    assert_error_v1(status, body, 400, "non-canonical Last-Event-ID takes precedence")
 
     # A cursor above JavaScript's MAX_SAFE_INTEGER must remain exact across
     # the Node/Go/Kotlin adapters and PostgreSQL BIGINT comparison.
