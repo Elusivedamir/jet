@@ -91,7 +91,7 @@ jobs:
         env:
           LISTEN_ADDR: ":8080"
           NODE_ENV: test
-          JETSON_ALLOW_TEST_IDENTITY: "true"
+          JETSON_ALLOW_TEST_IDENTITY: "false"
           DATABASE_POOL_MAX: "30"
           DELIVERY_WORKER_CONCURRENCY: "12"
           DELIVERY_WORKER_BATCH_SIZE: "120"
