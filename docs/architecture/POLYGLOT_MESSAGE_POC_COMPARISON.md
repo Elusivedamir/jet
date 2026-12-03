@@ -34,26 +34,43 @@
 
 The shared CI workflow exercises the three language implementations against PostgreSQL and runs common delivery/recovery probes. The v1 harness now checks canonical decimal cursor syntax (including rejection of leading zeroes), exact large-cursor handling, and the JSON error envelope for the shared 400/403/409 cases. Error message text is diagnostic and is not a stable machine code. Each language also has implementation-specific tests.
 
-The runtime defaults are aligned at 250 ms polling, batches of 40, four concurrent dispatches and 30-second leases. The CI benchmark profile intentionally overrides all three runtimes to 250 ms / 120 / 12 / 30 s and a 30-connection database pool. The first fixed-queue benchmark run exposed a CI configuration mismatch: Node already used that larger profile, while Go and Kotlin remained at runtime defaults. Its 5,000-row drain results (Node 353.73/s, Go 159.93/s, Kotlin 149.73/s) are therefore not a valid language comparison. Go and Kotlin now read the same worker/pool settings from environment variables, and CI is rerunning the benchmark on the common profile.
-- Node: [run 47057913581](https://github.com/Elusivedamir/jet/actions/runs/47057913581), artifact `15696267011`
-- Go: [run 47057913500](https://github.com/Elusivedamir/jet/actions/runs/47057913500), artifact `15696661733`
-- Kotlin: [run 47057913559](https://github.com/Elusivedamir/jet/actions/runs/47057913559), artifact `15696695760`
+The runtime defaults are aligned at 250 ms polling, batches of 40, four concurrent dispatches and 30-second leases. For CI, all three are now run with the same explicit profile: **250 ms polling / batch 120 / concurrency 12 / 30-second lease / PostgreSQL pool maximum 30**. Go reads these values from environment variables and sets pgxpool MaxConns; Kotlin reads the worker values from environment variables and sets Hikari maximum pool 30 (minimum idle 4); Node uses the same CI profile.
 
-All three passed the hard crash/restart suite and shared API contract. Go and Node workflow jobs completed successfully. Kotlin's compile, PostgreSQL integration, crash/restart and benchmark steps passed; the job remains non-green only because the conservative license gate flags `jakarta.annotation-api:2.1.1` for legal review.
+The aligned run completed at commit `dfc6853615f1d09d86844b70eb90ac16020c74ed`:
+- Node: [run 47087705473](https://github.com/Elusivedamir/jet/actions/runs/47087705473), artifact `15709477897`
+- Go: [run 47087705356](https://github.com/Elusivedamir/jet/actions/runs/47087705356), artifact `15710276328`
+- Kotlin: [run 47087705341](https://github.com/Elusivedamir/jet/actions/runs/47087705341), artifact `15709177415`
 
-| Metric from the 30-second concurrent API soak | Node | Go | Kotlin |
+All three passed compilation, PostgreSQL integration, the shared v1 contract, and all three hard crash/restart cases. Node and Go workflows completed successfully. Kotlin's technical tests and benchmark passed; its workflow remains non-green only at the conservative license gate for `jakarta.annotation-api:2.1.1`.
+
+### Fixed-queue outbox drain
+
+The harness seeds exactly 5,000 pending deliveries before any concurrent API load, then measures the worker with no concurrent HTTP requests.
+
+| Metric | Node | Go | Kotlin |
 |---|---:|---:|---:|
-| Successful API requests/s | 418.24 | 832.68 | 1,330.95 |
-| Soak p95 latency | 110.1 ms | 28.1 ms | 29.5 ms |
+| Completed from 5,000 | 5,000 | 5,000 | 5,000 |
+| Drain time | 14.49 s | 10.66 s | 11.60 s |
+| Drain throughput | 344.97/s | 468.91/s | 430.92/s |
+| p95 completion latency | 14.04 s | 10.20 s | 11.17 s |
+| Terminal failures | 0 | 0 | 0 |
+
+### Concurrent API soak
+
+This is a 30-second, concurrency-16 saturation test, not a fixed offered-rate test. Each runtime therefore accepts a different amount of work.
+
+| Metric | Node | Go | Kotlin |
+|---|---:|---:|---:|
+| Successful API requests/s | 340.76 | 1,252.31 | 980.75 |
+| Soak p95 latency | 142.0 ms | 40.5 ms | 57.4 ms |
 | API request errors | 0 | 0 | 0 |
-| Peak server RSS | 103.9 MiB | 18.7 MiB | 394.7 MiB |
-| Outbox rows completed by snapshot | 11,152 | 4,725 | 4,530 |
-| Outbox rows still pending by snapshot | 2,548 | 21,381 | 36,516 |
-| Completed delivery p95 | 6.51 s | 26.12 s | 25.11 s |
+| Peak server RSS | 117.6 MiB | 22.0 MiB | 307.8 MiB |
+| Pending outbox rows after soak | 1,026 | 23,664 | 16,757 |
 
-**Interpretation:** these numbers expose a throughput/queue-balance problem, not a clean language ranking. The API soak is open-loop only in the sense that it drives a fixed concurrency of 16; each runtime accepts a different number of messages, so Go and Kotlin create much more outbox work during the same 30-second window. Their pending counts therefore cannot be compared as if the workers had received an identical queue. The hosted runners also differ in kernel/cloud host despite the same logical CPU count. The run confirms the four-way bounded worker configuration is functioning, but does not isolate worker-only drain capacity. Before choosing a server based on these results, add a fixed offered-load test and a separate pre-seeded outbox-drain test with identical queue depth and database pool limits. Report API throughput and worker drain separately, plus queue age and pool wait metrics.
+**Interpretation:** under this one hosted-runner execution, Go had the highest measured fixed-queue drain rate, Kotlin was close behind, and Node was lower. The API saturation numbers also differ materially, but should not be read as a stable language ranking: Node and Kotlin ran on an Azure Linux host while Go ran on an AWS Linux host, despite all reporting four logical CPUs. The 16-client soak is saturation-driven rather than fixed-rate, so faster API acceptance creates a larger pending outbox backlog. The RSS figures are process-only and exclude PostgreSQL. These are engineering signals, not production capacity or SLO evidence.
 
-A fresh same-commit run is required to compare throughput, latency, memory and outbox drain behavior. Even after alignment, hosted-runner measurements are directional only, not production capacity or SLO evidence.
+The next benchmark improvement is a fixed offered-load API test (same scheduled request rate for all three), with queue age and PostgreSQL pool-wait measurements. Keep the fixed-queue drain and API soak as separate results.
+
 
 Treat CI as evidence for the tested scenarios only; it is not evidence of production authentication, SSE capacity, cross-language feature parity, or a completed security review.
 
