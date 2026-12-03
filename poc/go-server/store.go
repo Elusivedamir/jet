@@ -28,10 +28,14 @@ type Message struct {
 }
 
 type Store struct {
-	pool *pgxpool.Pool
+	pool            *pgxpool.Pool
+	rateLimitSecret []byte
+	rateLimitScale  float64
 }
 
-func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+func NewStore(pool *pgxpool.Pool) *Store {
+	return &Store{pool: pool, rateLimitSecret: rateLimitSecret(), rateLimitScale: rateLimitScale()}
+}
 
 func newID() (string, error) {
 	var b [16]byte
