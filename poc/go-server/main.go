@@ -70,6 +70,10 @@ func main() {
 		log.Fatal("invalid delivery worker configuration or insufficient DATABASE_POOL_MAX headroom")
 	}
 
+	if err := validateRateLimitConfig(); err != nil {
+		log.Fatal(err)
+	}
+
 	store := NewStore(pool)
 	go RunOutboxWorker(ctx, store, 250*time.Millisecond, workerBatchSize, workerConcurrency, time.Duration(workerLeaseMS)*time.Millisecond)
 
