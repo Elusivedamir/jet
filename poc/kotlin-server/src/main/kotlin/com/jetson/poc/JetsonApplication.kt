@@ -11,6 +11,8 @@ import org.springframework.scheduling.annotation.EnableScheduling
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.annotation.JsonSerialize
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -31,7 +33,7 @@ class JetsonApplication {
 }
 fun main(args: Array<String>) { runApplication<JetsonApplication>(*args) }
 
-data class Message(val message_id:String,val conversation_id:String,val sender_id:String,val operation_key:String,val payload:String,val position:Long)
+data class Message(val message_id:String,val conversation_id:String,val sender_id:String,val operation_key:String,val payload:String,@get:JsonSerialize(using = ToStringSerializer::class) val position:Long)
 data class SendRequest(val operation_key:String,val payload:String)
 data class Claimed(val id:Long,val messageId:String,val recipientId:String,val leaseToken:String,val attempts:Int)
 
