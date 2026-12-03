@@ -16,7 +16,7 @@
 | HTTP send/history/SSE/ack PoC | Yes | Yes | Yes |
 | Canonical decimal cursor validation (including no leading zeroes) | Yes | Yes | Yes |
 | JSON `{ "error": "..." }` envelope for shared tested failures | Yes | Yes | Yes |
-| Production authentication | Session bearer tokens in Node PoC; production deployment hardening still open | No; spoofable `X-Test-Account` shim | No; spoofable `X-Test-Account` header |
+| Production authentication | Session bearer tokens in Node PoC; production deployment hardening still open | No; guarded test-only `X-Test-Account` shim | No; guarded test-only `X-Test-Account` shim |
 | General API rate limiting | Shared PostgreSQL token buckets in Node | Not implemented in this PoC | Not implemented in this PoC |
 | Group/multi-recipient delivery | Broader product-oriented schema and application logic | Exactly one recipient in the tested PoC | Exactly one recipient in the tested PoC |
 | Business, contacts, channels and consent workflows | Present as Node PoC features | Out of scope | Out of scope |
@@ -24,7 +24,7 @@
 
 ## Security findings and required gates
 
-1. **Do not expose Go or Kotlin HTTP PoCs publicly.** Both derive identity directly from caller-controlled `X-Test-Account`; a client can impersonate another account. Replace the test shim with the shared production authentication/session contract and authorization middleware before deployment.
+1. **Do not expose Go or Kotlin HTTP PoCs publicly.** Both still lack bearer-session authentication. Their `X-Test-Account` test shim is now disabled by default and is accepted only with `JETSON_ALLOW_TEST_IDENTITY=true` outside `NODE_ENV=production`; CI verifies that production mode rejects a spoofed header with HTTP 401. This is a safety gate, not authentication. Implement the shared production authentication/session contract and authorization middleware before deployment.
 2. **Do not treat Node's rate limiter as a platform-wide control.** It is backed by PostgreSQL and shared across Node instances, but the Go and Kotlin services do not currently use that limiter. A deployment that routes traffic to those services bypasses Node's per-account budgets.
 3. **SSE needs explicit resource controls.** All three prototypes can hold long-lived streams. Before public use, add connection admission limits, per-account and per-IP caps, bounded worker/thread usage, idle/disconnect handling, and load tests under slow clients. Request token buckets alone do not bound concurrent open streams.
 4. **Align message contracts before service substitution.** Go and Kotlin currently implement the narrow one-recipient delivery PoC. Node has additional product schema and workflows. Define versioned request/response/event schemas and compatibility tests before routing the same production traffic across languages.
