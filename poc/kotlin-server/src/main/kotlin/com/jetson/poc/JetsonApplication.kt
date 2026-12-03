@@ -15,7 +15,12 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.annotation.JsonSerialize
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer
 import org.springframework.stereotype.Service
+import org.springframework.stereotype.Component
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.web.filter.OncePerRequestFilter
+import jakarta.servlet.FilterChain
+import jakarta.servlet.http.HttpServletRequest
+import jakarta.servlet.http.HttpServletResponse
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.bind.annotation.*
@@ -171,6 +176,27 @@ class OutboxScheduler(
 
     override fun destroy() {
         workers.shutdownNow()
+    }
+}
+
+@Component
+class TestIdentityGuard(
+    @Value("\\${JETSON_ALLOW_TEST_IDENTITY:false}") private val allowTestIdentity:Boolean,
+    @Value("\\${NODE_ENV:}") private val nodeEnv:String
+) : OncePerRequestFilter() {
+    override fun doFilterInternal(
+        request:HttpServletRequest,
+        response:HttpServletResponse,
+        filterChain:FilterChain
+    ) {
+        if(request.requestURI.startsWith("/v1/") &&
+            (!allowTestIdentity || nodeEnv.equals("production", ignoreCase=true))) {
+            response.status=401
+            response.contentType="application/json"
+            response.writer.write("""{"error":"test identity disabled"}""")
+            return
+        }
+        filterChain.doFilter(request,response)
     }
 }
 
