@@ -4,6 +4,7 @@ import argparse
 import concurrent.futures
 import http.client
 import json
+import os
 import platform
 from pathlib import Path
 import statistics
@@ -16,13 +17,21 @@ import uuid
 CONTRACT_SCHEMA = json.loads((Path(__file__).with_name("message-contract.v1.schema.json")).read_text(encoding="utf-8"))
 
 
+def auth_headers(account):
+    token = os.environ.get(f"JETSON_TEST_TOKEN_{account.upper()}")
+    if token:
+        return {"Authorization": f"Bearer {token}"}
+    return {"X-Test-Account": account}
+
+
 def request(base, method, path, account, payload=None):
     data = None if payload is None else json.dumps(payload).encode()
+    headers = {"Content-Type": "application/json", **auth_headers(account)}
     req = urllib.request.Request(
         base.rstrip("/") + path,
         data=data,
         method=method,
-        headers={"X-Test-Account": account, "Content-Type": "application/json"},
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(req, timeout=15) as response:
@@ -71,7 +80,7 @@ def sse_event(base, conversation, after, timeout=12, use_last_event_id=False):
     parsed = urllib.parse.urlsplit(base)
     conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=timeout)
     path = f"/v1/conversations/{conversation}/events?after={after}"
-    headers = {"X-Test-Account": "bob", "Accept": "text/event-stream"}
+    headers = {**auth_headers("bob"), "Accept": "text/event-stream"}
     if use_last_event_id:
         path = f"/v1/conversations/{conversation}/events?after=0"
         headers["Last-Event-ID"] = str(after)
@@ -100,7 +109,7 @@ def reconnect_has_no_duplicate(base, conversation, after, consumed_message_id):
     parsed = urllib.parse.urlsplit(base)
     conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=2)
     conn.request("GET", f"/v1/conversations/{conversation}/events?after={after}",
-                 headers={"X-Test-Account": "bob", "Accept": "text/event-stream"})
+                 headers={**auth_headers("bob"), "Accept": "text/event-stream"})
     response = conn.getresponse()
     if response.status != 200:
         raise AssertionError(f"SSE reconnect returned HTTP {response.status}")
@@ -143,6 +152,11 @@ def main():
     args = parser.parse_args()
     base = args.base_url
     conversation = "room-a"
+
+    # Caller-controlled test identities must not authenticate when the shim is off.
+    status, body = request(base, "GET", f"/v1/conversations/{conversation}/messages?after=0",
+                           "intruder")
+    assert_error_v1(status, body, 401, "spoofed test identity rejected")
 
     # Idempotency and post-commit acceptance.
     key = "contract-" + str(uuid.uuid4())
