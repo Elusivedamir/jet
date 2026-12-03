@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.ser.std.ToStringSerializer
 import org.springframework.stereotype.Service
 import org.springframework.stereotype.Component
 import org.springframework.beans.factory.annotation.Value
+import org.springframework.dao.EmptyResultDataAccessException
 import org.springframework.web.filter.OncePerRequestFilter
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
@@ -28,6 +29,7 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import java.sql.ResultSet
+import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.Callable
@@ -181,22 +183,50 @@ class OutboxScheduler(
 
 @Component
 class TestIdentityGuard(
+    private val jdbc:JdbcTemplate,
     @Value("\${JETSON_ALLOW_TEST_IDENTITY:false}") private val allowTestIdentity:Boolean,
     @Value("\${NODE_ENV:}") private val nodeEnv:String
 ) : OncePerRequestFilter() {
+    private val bearerPattern=Regex("^Bearer ([A-Za-z0-9_-]{40,64})$")
+
     override fun doFilterInternal(
         request:HttpServletRequest,
         response:HttpServletResponse,
         filterChain:FilterChain
     ) {
-        if(request.requestURI.startsWith("/v1/") &&
-            (!allowTestIdentity || nodeEnv.equals("production", ignoreCase=true))) {
-            response.status=401
-            response.contentType="application/json"
-            response.writer.write("""{"error":"test identity disabled"}""")
+        if(!request.requestURI.startsWith("/v1/")) {
+            filterChain.doFilter(request,response)
             return
         }
+        val authorization=request.getHeader("Authorization")
+        val account = if(authorization != null) {
+            bearerPattern.matchEntire(authorization)?.groupValues?.get(1)?.let { authenticate(it) }
+        } else if(allowTestIdentity && !nodeEnv.equals("production", ignoreCase=true)) {
+            request.getHeader("X-Test-Account")?.trim()?.takeIf { it.isNotEmpty() }
+        } else null
+
+        if(account.isNullOrBlank()) {
+            response.status=401
+            response.contentType="application/json"
+            response.writer.write("""{"error":"authentication required"}""")
+            return
+        }
+        request.setAttribute("authenticatedAccount",account)
         filterChain.doFilter(request,response)
+    }
+
+    private fun authenticate(token:String):String? {
+        val digest=MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8))
+        val tokenHash=digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        return try {
+            jdbc.queryForObject(
+                "SELECT a.id FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>now()",
+                String::class.java,
+                tokenHash
+            )
+        } catch(_:EmptyResultDataAccessException) {
+            null
+        }
     }
 }
 
@@ -205,15 +235,15 @@ class MessageController(private val store:MessageStore) {
     private val mapper=ObjectMapper()
     @GetMapping("/healthz") fun health():ResponseEntity<Void> = ResponseEntity.noContent().build()
     @PostMapping("/v1/conversations/{conversation}/messages")
-    fun send(@RequestHeader("X-Test-Account") account:String,@PathVariable conversation:String,@RequestBody request:SendRequest):ResponseEntity<Message> =
+    fun send(@RequestAttribute("authenticatedAccount") account:String,@PathVariable conversation:String,@RequestBody request:SendRequest):ResponseEntity<Message> =
         ResponseEntity.accepted().body(store.send(account,conversation,request.operation_key,request.payload))
 
     @GetMapping("/v1/conversations/{conversation}/messages")
-    fun history(@RequestHeader("X-Test-Account") account:String,@PathVariable conversation:String,@RequestParam(defaultValue="0") after:String):List<Message> =
+    fun history(@RequestAttribute("authenticatedAccount") account:String,@PathVariable conversation:String,@RequestParam(defaultValue="0") after:String):List<Message> =
         store.history(account,conversation,parseCanonicalCursor(after))
 
     @GetMapping("/v1/conversations/{conversation}/events",produces=[MediaType.TEXT_EVENT_STREAM_VALUE])
-    fun events(@RequestHeader("X-Test-Account") account:String,@PathVariable conversation:String,@RequestParam(defaultValue="0") after:String,@RequestHeader(value="Last-Event-ID",required=false) lastEventId:String?):StreamingResponseBody {
+    fun events(@RequestAttribute("authenticatedAccount") account:String,@PathVariable conversation:String,@RequestParam(defaultValue="0") after:String,@RequestHeader(value="Last-Event-ID",required=false) lastEventId:String?):StreamingResponseBody {
         store.inbox(account,conversation,0)
         val resume=if(lastEventId.isNullOrEmpty()) parseCanonicalCursor(after) else parseCanonicalCursor(lastEventId)
         return StreamingResponseBody { output ->
@@ -232,7 +262,7 @@ class MessageController(private val store:MessageStore) {
     }
 
     @PostMapping("/v1/messages/{message}/ack")
-    fun acknowledge(@RequestHeader("X-Test-Account") account:String,@PathVariable message:String):ResponseEntity<Void> {
+    fun acknowledge(@RequestAttribute("authenticatedAccount") account:String,@PathVariable message:String):ResponseEntity<Void> {
         store.acknowledge(account,message); return ResponseEntity.noContent().build()
     }
 }
