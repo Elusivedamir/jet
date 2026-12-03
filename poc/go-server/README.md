@@ -11,7 +11,7 @@
 - HTTP acceptance response only after commit.
 - Conversation-membership checks on send and history access.
 - Cursor-based history endpoint.
-- Test-only identity header (X-Test-Account) to isolate the persistence contract.
+- Test-only identity header (`X-Test-Account`) to isolate the persistence contract. It is accepted only when `JETSON_ALLOW_TEST_IDENTITY=true` and `NODE_ENV` is not `production`; `/healthz` remains public.
 
 ## What it deliberately does not implement
 
@@ -20,7 +20,7 @@
 - Production migrations, schema versioning, encryption/E2EE, rate limiting, abuse controls, observability or deployment.
 - Group conversations; a send is rejected unless there is exactly one recipient besides the sender.
 
-Do not expose this service to the public internet. The test identity header is trivially spoofable.
+Do not expose this service to the public internet. The Go PoC has no bearer-session authentication; the test identity shim is disabled by default and rejects all `/v1/` requests in production mode. CI explicitly verifies that a spoofed `X-Test-Account` receives HTTP 401 even when the opt-in flag is set.
 
 ## Run locally
 
