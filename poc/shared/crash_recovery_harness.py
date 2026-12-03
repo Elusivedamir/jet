@@ -171,6 +171,74 @@ def run_contract_and_sample(args, process):
     }
 
 
+def run_outbox_drain_benchmark(database_url, queue_size=5000, timeout=120):
+    """Measure worker-only drain rate from the same pre-seeded queue size.
+
+    The server stays up, but no HTTP load is generated during this phase. The
+    benchmark is run before the concurrent API soak so its queue starts empty.
+    """
+    token = uuid.uuid4().hex
+    conversation = "drain-bench-" + token
+    message_prefix = "drain-msg-" + token + "-"
+    psql(database_url, f"""
+      BEGIN;
+      INSERT INTO conversations(id) VALUES ('{conversation}');
+      INSERT INTO messages(id,conversation_id,sender_id,operation_key,payload,position)
+      SELECT '{message_prefix}' || n, '{conversation}', 'drain-bench-sender',
+             'drain-op-{token}-' || n, 'outbox worker drain benchmark', n
+      FROM generate_series(1,{int(queue_size)}) AS n;
+      INSERT INTO delivery_outbox(message_id,recipient_id)
+      SELECT id, 'drain-bench-recipient' FROM messages
+      WHERE conversation_id='{conversation}';
+      COMMIT;
+    """)
+    started = time.monotonic()
+    deadline = started + timeout
+    last_snapshot = {"completed": 0, "open": queue_size, "terminal_failure": 0}
+    while time.monotonic() < deadline:
+        raw = psql(database_url, f"""
+          SELECT json_build_object(
+            'completed', count(*) FILTER (WHERE o.state='completed'),
+            'open', count(*) FILTER (WHERE o.state IN ('pending','processing','retry_wait')),
+            'terminal_failure', count(*) FILTER (WHERE o.state='terminal_failure')
+          )::text
+          FROM delivery_outbox o JOIN messages m ON m.id=o.message_id
+          WHERE m.conversation_id='{conversation}'
+        """)
+        last_snapshot = json.loads(raw)
+        if last_snapshot["terminal_failure"]:
+            raise RuntimeError(f"outbox drain benchmark reached terminal failures: {last_snapshot}")
+        if last_snapshot["completed"] == queue_size and last_snapshot["open"] == 0:
+            break
+        time.sleep(0.25)
+    else:
+        raise TimeoutError(f"outbox drain benchmark timed out after {timeout}s: {last_snapshot}")
+
+    elapsed = round(time.monotonic() - started, 3)
+    p95_raw = psql(database_url, f"""
+      SELECT json_build_object(
+        'p95_completed_delivery_ms', COALESCE(
+          percentile_cont(0.95) WITHIN GROUP (
+            ORDER BY EXTRACT(EPOCH FROM (o.completed_at-o.created_at))*1000
+          ) FILTER (WHERE o.state='completed'), 0
+        )
+      )::text
+      FROM delivery_outbox o JOIN messages m ON m.id=o.message_id
+      WHERE m.conversation_id='{conversation}'
+    """)
+    p95 = json.loads(p95_raw)["p95_completed_delivery_ms"]
+    psql(database_url, f"DELETE FROM conversations WHERE id='{conversation}'")
+    return {
+        "queue_size": queue_size,
+        "completed": last_snapshot["completed"],
+        "terminal_failure": last_snapshot["terminal_failure"],
+        "elapsed_seconds": elapsed,
+        "dispatches_per_second": round(queue_size / elapsed, 2) if elapsed else None,
+        "p95_completed_delivery_ms": round(float(p95), 3),
+        "note": "Fixed pre-seeded queue; no concurrent HTTP load during drain. Hosted-runner and PostgreSQL variance still apply.",
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--database-url", required=True)
@@ -421,6 +489,9 @@ def main():
         }
         evidence["crash_recovery_cases"] = 3
 
+
+        # Measure the worker independently from API saturation using a fixed queue.
+        evidence["outbox_drain_benchmark"] = run_outbox_drain_benchmark(args.database_url)
 
         # Standard black-box contract and comparable request-latency probe on room-a.
         # Ensure fixtures exist for all candidates, even when their DB started empty.
