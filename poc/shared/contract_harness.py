@@ -35,6 +35,30 @@ def request(base, method, path, account, payload=None):
             return error.code, raw.decode("utf-8", errors="replace")
 
 
+
+def assert_message_v1(message, context):
+    """Validate the shared v1 message shape without erasing implementation differences."""
+    required = ("message_id", "conversation_id", "sender_id", "operation_key", "payload", "position")
+    if not isinstance(message, dict):
+        raise AssertionError(f"{context}: expected a JSON object, got {type(message).__name__}")
+    missing = [field for field in required if field not in message]
+    if missing:
+        raise AssertionError(f"{context}: missing v1 message fields: {missing}")
+    for field in required[:-1]:
+        if not isinstance(message[field], str) or not message[field]:
+            raise AssertionError(f"{context}: {field} must be a non-empty string")
+    position = message["position"]
+    # Node's pg driver serializes BIGINT as a decimal string; Go and Kotlin
+    # currently serialize it as a JSON integer. Both are accepted in v1 PoC.
+    if type(position) is int:
+        valid_position = position > 0
+    elif isinstance(position, str):
+        valid_position = position.isdecimal() and int(position) > 0
+    else:
+        valid_position = False
+    if not valid_position:
+        raise AssertionError(f"{context}: position must be a positive integer or decimal string")
+
 def sse_event(base, conversation, after, timeout=12, use_last_event_id=False):
     parsed = urllib.parse.urlsplit(base)
     conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=timeout)
@@ -117,9 +141,11 @@ def main():
     status, first = request(base, "POST", f"/v1/conversations/{conversation}/messages",
                             "alice", {"operation_key": key, "payload": "contract-check"})
     assert status == 202, (status, first)
+    assert_message_v1(first, "send response")
     status, retry = request(base, "POST", f"/v1/conversations/{conversation}/messages",
                             "alice", {"operation_key": key, "payload": "contract-check"})
     assert status == 202 and retry["message_id"] == first["message_id"], (status, retry)
+    assert_message_v1(retry, "idempotent retry response")
     status, _ = request(base, "POST", f"/v1/conversations/{conversation}/messages",
                         "alice", {"operation_key": key, "payload": "changed"})
     assert status == 409, f"changed payload should conflict, got {status}"
@@ -147,11 +173,13 @@ def main():
 
     # A recipient sees a durable inbox item, acknowledges it, and resumes after its cursor.
     event = sse_event(base, conversation, 0)
+    assert_message_v1(event, "SSE message event")
     status, _ = request(base, "POST", f"/v1/messages/{event['message_id']}/ack", "bob", {})
     assert status == 204, f"recipient acknowledgement returned {status}"
     status, _ = request(base, "POST", f"/v1/messages/{event['message_id']}/ack", "bob", {})
     assert status == 204, f"repeated acknowledgement should be idempotent, got {status}"
     resumed = sse_event(base, conversation, int(event["position"]), use_last_event_id=True)
+    assert_message_v1(resumed, "resumed SSE message event")
     assert int(resumed["position"]) > int(event["position"]), "Last-Event-ID did not resume after the supplied cursor"
     status, _ = request(base, "POST", f"/v1/messages/{resumed['message_id']}/ack", "bob", {})
     assert status == 204, f"resumed recipient acknowledgement returned {status}"
