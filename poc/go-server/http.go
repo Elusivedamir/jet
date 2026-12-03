@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -37,6 +38,15 @@ func NewAPI(store *Store) http.Handler {
 // The health endpoint is also behind this wrapper; the shared harness sends the test identity.
 func testIdentityOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if strings.EqualFold(os.Getenv("NODE_ENV"), "production") ||
+			os.Getenv("JETSON_ALLOW_TEST_IDENTITY") != "true" {
+			writeAPIError(w, http.StatusUnauthorized, "test identity disabled")
+			return
+		}
 		account := strings.TrimSpace(r.Header.Get("X-Test-Account"))
 		if account == "" {
 			writeAPIError(w, http.StatusUnauthorized, "missing test identity")
