@@ -186,7 +186,7 @@ def run_outbox_drain_benchmark(database_url, queue_size=5000, timeout=120):
       INSERT INTO messages(id,conversation_id,sender_id,operation_key,payload,position)
       SELECT '{message_prefix}' || n, '{conversation}', 'drain-bench-sender',
              'drain-op-{token}-' || n, 'outbox worker drain benchmark', n
-      FROM generate_series(1,{int(queue_size)}) AS n;
+      FROM generate_series(1,{int(queue_size)}) AS series(n);
       INSERT INTO delivery_outbox(message_id,recipient_id)
       SELECT id, 'drain-bench-recipient' FROM messages
       WHERE conversation_id='{conversation}';
