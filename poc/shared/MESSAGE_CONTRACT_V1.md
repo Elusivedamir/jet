@@ -28,7 +28,7 @@ Implementations may include additional fields. Clients must ignore unknown field
 
 A retry using the same sender and `operation_key`, with the same conversation and payload, returns the original logical message. Reusing that key with different content or a different conversation conflicts (HTTP 409). The send operation persists the message and delivery intent transactionally.
 
-Positions are monotonically allocated per conversation and are used as history/SSE cursors. All three PoCs now emit `position` as a decimal string. This is intentional: PostgreSQL BIGINT values can exceed JavaScript's exact integer range. Node preserves decimal cursors as strings through history and SSE queries; Go and Kotlin still parse incoming cursors as signed 64-bit integers, matching PostgreSQL BIGINT limits. Clients must treat positions as opaque positive decimal cursors and must not coerce them to floating-point numbers.
+Positions are monotonically allocated per conversation and are used as history/SSE cursors. All three PoCs emit `position` as a decimal string. This is intentional: PostgreSQL BIGINT values can exceed JavaScript's exact integer range. Cursor input is canonical decimal text: exactly `0` or a positive decimal integer without leading zeroes, signs, whitespace, or non-decimal characters, bounded by the signed PostgreSQL BIGINT maximum. Node preserves decimal cursors as strings; Go and Kotlin parse only after validating this canonical representation. Clients must treat positions as opaque decimal cursors and must not coerce them to floating-point numbers.
 
 ## Server-sent events
 
