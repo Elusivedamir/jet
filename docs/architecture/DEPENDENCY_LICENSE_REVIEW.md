@@ -1,12 +1,12 @@
 # Kotlin PoC dependency license review
 
-**Latest completed license evidence:** GitHub Actions run [47056447946](https://github.com/Elusivedamir/jet/actions/runs/47056447946), commit `6548ea0264b386a85637394ffbf2151dbce277a6`, artifact `kotlin-message-poc-evidence` (artifact ID `15695785087`). The artifact was downloaded and inspected. Its exact-head SBOM contains 41 components and the policy report flags exactly one component: `jakarta.annotation-api` 2.1.1, with declared licenses EPL-2.0 and GPL-2.0-with-classpath-exception. The hard-crash/restart and shared contract harness passed. Trivy reported no vulnerabilities in the scanned targets. The workflow fails only at the conservative license-policy gate.
+**Latest completed license evidence:** GitHub Actions run [47057913559](https://github.com/Elusivedamir/jet/actions/runs/47057913559), commit `a74d2b1d1fc325f0b20add27f387ceb71aea0718`, artifact `kotlin-message-poc-evidence` (artifact ID `15696695760`). The artifact was downloaded and inspected. Its exact-head SBOM contains 41 components and the policy report flags exactly one component: `jakarta.annotation-api` 2.1.1, with declared licenses EPL-2.0 and GPL-2.0-with-classpath-exception. The hard-crash/restart suite (three recovery cases), shared API contract and benchmark all passed. Trivy's filesystem report contains no vulnerability findings; the only failed workflow step is the conservative license-policy gate.
 
-The current PR head is `ca15b4c5469a262788c497455887f23ab76bb6a6`. It changes only Kotlin cursor validation and its test; no dependency or build configuration changed. The corresponding Kotlin verification run [47057240089](https://github.com/Elusivedamir/jet/actions/runs/47057240089) is in progress. Its SBOM/license result is expected to remain unchanged unless the dependency graph unexpectedly changes.
+The latest aligned Node/Go/Kotlin run is documented in [POLYGLOT_MESSAGE_POC_COMPARISON.md](./POLYGLOT_MESSAGE_POC_COMPARISON.md). Kotlin is technically green for compilation, PostgreSQL integration and crash/restart behavior, but it is **not license-policy green** until legal/product review decides how to handle the exact transitive dependency.
 
 ## Current result
 
-The downloaded artifact `15695785087` contains:
+The latest downloaded artifact `15696695760` contains:
 - `component_count: 41`
 - `review_required_count: 1`
 - `status: REVIEW_REQUIRED`
