@@ -91,7 +91,7 @@ func (s *Store) ConsumeRateLimit(ctx context.Context, key string, capacity, refi
 				GREATEST(0,EXTRACT(EPOCH FROM (statement_timestamp()-api_rate_limit_buckets.refilled_at))) * EXCLUDED.refill_per_second)>=1,
 			refilled_at=statement_timestamp(),
 			updated_at=statement_timestamp()
-		RETURNING last_allowed AS allowed,tokens,refill_per_second
+		RETURNING last_allowed AS allowed,tokens::double precision AS tokens,refill_per_second::double precision AS refill_per_second
 	`, bucketKey, capacity, refillPerSecond).Scan(&allowed, &tokens, &refill)
 	if err != nil {
 		return false, 0, err
