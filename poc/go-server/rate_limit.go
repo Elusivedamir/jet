@@ -20,7 +20,7 @@ func validateRateLimitConfig() error {
 	if strings.EqualFold(os.Getenv("NODE_ENV"), "test") {
 		if raw := os.Getenv("JETSON_TEST_RATE_LIMIT_SCALE"); raw != "" {
 			scale, err := strconv.ParseFloat(raw, 64)
-			if err != nil || scale < 1 || scale > 10000 {
+			if err != nil || math.IsNaN(scale) || math.IsInf(scale, 0) || scale < 1 || scale > 10000 {
 				return fmt.Errorf("JETSON_TEST_RATE_LIMIT_SCALE must be between 1 and 10000")
 			}
 		}
