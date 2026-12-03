@@ -199,7 +199,6 @@ func (s *Store) History(ctx context.Context, accountID, conversationID string, a
 	return result, nil
 }
 
-
 // MarshalJSON keeps PostgreSQL BIGINT cursors lossless for JavaScript clients.
 // Positions are opaque decimal strings on the shared v1 wire contract.
 func (m Message) MarshalJSON() ([]byte, error) {
