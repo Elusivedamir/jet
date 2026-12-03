@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -196,4 +197,23 @@ func (s *Store) History(ctx context.Context, accountID, conversationID string, a
 		return nil, fmt.Errorf("iterate history: %w", err)
 	}
 	return result, nil
+}
+
+
+// MarshalJSON keeps PostgreSQL BIGINT cursors lossless for JavaScript clients.
+// Positions are opaque decimal strings on the shared v1 wire contract.
+func (m Message) MarshalJSON() ([]byte, error) {
+	type wireMessage struct {
+		ID             string `json:"message_id"`
+		ConversationID string `json:"conversation_id"`
+		SenderID       string `json:"sender_id"`
+		OperationKey   string `json:"operation_key"`
+		Payload        string `json:"payload"`
+		Position       string `json:"position"`
+	}
+	return json.Marshal(wireMessage{
+		ID: m.ID, ConversationID: m.ConversationID, SenderID: m.SenderID,
+		OperationKey: m.OperationKey, Payload: m.Payload,
+		Position: fmt.Sprintf("%d", m.Position),
+	})
 }
