@@ -5,12 +5,15 @@ import concurrent.futures
 import http.client
 import json
 import platform
+from pathlib import Path
 import statistics
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+
+CONTRACT_SCHEMA = json.loads((Path(__file__).with_name("message-contract.v1.schema.json")).read_text(encoding="utf-8"))
 
 
 def request(base, method, path, account, payload=None):
@@ -38,15 +41,21 @@ def request(base, method, path, account, payload=None):
 
 def assert_message_v1(message, context):
     """Validate the shared v1 message shape without erasing implementation differences."""
-    required = ("message_id", "conversation_id", "sender_id", "operation_key", "payload", "position")
+    required = CONTRACT_SCHEMA["required"]
+    properties = CONTRACT_SCHEMA["properties"]
     if not isinstance(message, dict):
         raise AssertionError(f"{context}: expected a JSON object, got {type(message).__name__}")
     missing = [field for field in required if field not in message]
     if missing:
         raise AssertionError(f"{context}: missing v1 message fields: {missing}")
-    for field in required[:-1]:
-        if not isinstance(message[field], str) or not message[field]:
-            raise AssertionError(f"{context}: {field} must be a non-empty string")
+    for field in required:
+        if field == "position":
+            continue
+        spec = properties[field]
+        if spec.get("type") == "string" and (
+            not isinstance(message[field], str) or len(message[field]) < spec.get("minLength", 0)
+        ):
+            raise AssertionError(f"{context}: {field} does not match the v1 schema")
     position = message["position"]
     # Node's pg driver serializes BIGINT as a decimal string; Go and Kotlin
     # currently serialize it as a JSON integer. Both are accepted in v1 PoC.
