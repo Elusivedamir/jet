@@ -103,3 +103,4 @@ class MessageStoreTest @Autowired constructor(private val store:MessageStore,pri
         assertEquals(0L, parseCanonicalCursor("0"))
         assertEquals(7L, parseCanonicalCursor("7"))
     }
+}
