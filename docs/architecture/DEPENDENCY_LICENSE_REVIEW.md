@@ -1,12 +1,12 @@
 # Kotlin PoC dependency license review
 
-**Latest completed license evidence:** GitHub Actions run [47057913559](https://github.com/Elusivedamir/jet/actions/runs/47057913559), commit `a74d2b1d1fc325f0b20add27f387ceb71aea0718`, artifact `kotlin-message-poc-evidence` (artifact ID `15696695760`). The artifact was downloaded and inspected. Its exact-head SBOM contains 41 components and the policy report flags exactly one component: `jakarta.annotation-api` 2.1.1, with declared licenses EPL-2.0 and GPL-2.0-with-classpath-exception. The hard-crash/restart suite (three recovery cases), shared API contract and benchmark all passed. Trivy's filesystem report contains no vulnerability findings; the only failed workflow step is the conservative license-policy gate.
+**Latest completed license evidence:** GitHub Actions run [47087705341](https://github.com/Elusivedamir/jet/actions/runs/47087705341), commit `dfc6853615f1d09d86844b70eb90ac16020c74ed`, artifact `kotlin-message-poc-evidence` (artifact ID `15709177415`). The artifact was downloaded and inspected. Its exact-head SBOM contains 41 components and the policy report flags exactly one component: `jakarta.annotation-api` 2.1.1, with declared licenses EPL-2.0 and GPL-2.0-with-classpath-exception. The hard-crash/restart suite (three recovery cases), shared API contract and benchmark all passed. Trivy's filesystem report contains no vulnerability findings; the only failed workflow step is the conservative license-policy gate.
 
 The latest aligned Node/Go/Kotlin run is documented in [POLYGLOT_MESSAGE_POC_COMPARISON.md](./POLYGLOT_MESSAGE_POC_COMPARISON.md). Kotlin is technically green for compilation, PostgreSQL integration and crash/restart behavior, but it is **not license-policy green** until legal/product review decides how to handle the exact transitive dependency.
 
 ## Current result
 
-The latest downloaded artifact `15696695760` contains:
+The latest downloaded artifact `15709177415` contains:
 - `component_count: 41`
 - `review_required_count: 1`
 - `status: REVIEW_REQUIRED`
