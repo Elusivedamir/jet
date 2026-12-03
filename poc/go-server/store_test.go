@@ -390,7 +390,6 @@ func TestOutboxInsertFailureRollsBackMessageAndSequence(t *testing.T) {
 	}
 }
 
-
 func TestWriteAPIErrorUsesJSONEnvelope(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	writeAPIError(recorder, http.StatusConflict, "operation key conflict")
