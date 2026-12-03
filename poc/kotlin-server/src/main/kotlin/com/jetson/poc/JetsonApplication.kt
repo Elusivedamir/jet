@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.annotation.JsonSerialize
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer
 import org.springframework.stereotype.Service
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.bind.annotation.*
@@ -141,13 +142,23 @@ class MessageStore(private val jdbc:JdbcTemplate, manager:PlatformTransactionMan
 
 @Service
 @ConditionalOnProperty(name=["jet.worker.enabled"], havingValue="true", matchIfMissing=true)
-class OutboxScheduler(private val store:MessageStore) : DisposableBean {
-    private val workers=Executors.newFixedThreadPool(4)
+class OutboxScheduler(
+    private val store:MessageStore,
+    @Value("${jetson.delivery.batch-size:40}") private val batchSize:Int,
+    @Value("${jetson.delivery.concurrency:4}") private val concurrency:Int,
+    @Value("${jetson.delivery.lease-ms:30000}") private val leaseMs:Long
+) : DisposableBean {
+    init {
+        require(batchSize in 1..500)
+        require(concurrency in 1..32 && concurrency <= batchSize)
+        require(leaseMs in 1000..120000)
+    }
+    private val workers=Executors.newFixedThreadPool(concurrency)
 
     @Scheduled(fixedDelay=250)
     fun poll() {
         try {
-            val items=store.claim(40,30000)
+            val items=store.claim(batchSize,leaseMs)
             val tasks=items.map { item ->
                 Callable {
                     try { store.dispatch(item) }
