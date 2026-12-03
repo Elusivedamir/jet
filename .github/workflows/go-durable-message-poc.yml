@@ -75,6 +75,7 @@ jobs:
           LISTEN_ADDR: ":8084"
           NODE_ENV: production
           JETSON_ALLOW_TEST_IDENTITY: "true"
+          RATE_LIMIT_HASH_SECRET: "jetson-ci-rate-limit-secret-32-bytes-minimum"
         run: |
           /tmp/jet-go-server > /tmp/jet-go-production-guard.log 2>&1 &
           pid=$!
@@ -92,6 +93,7 @@ jobs:
           LISTEN_ADDR: ":8080"
           NODE_ENV: test
           JETSON_ALLOW_TEST_IDENTITY: "false"
+          JETSON_TEST_RATE_LIMIT_SCALE: "1000"
           DATABASE_POOL_MAX: "30"
           DELIVERY_WORKER_CONCURRENCY: "12"
           DELIVERY_WORKER_BATCH_SIZE: "120"
