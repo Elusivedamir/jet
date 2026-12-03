@@ -45,7 +45,7 @@ The `data` object follows the message schema. `Last-Event-ID`, when supplied, ta
 
 ## Error and authentication boundaries
 
-The shared harness asserts the common success statuses and core message fields, plus the 400/403/409 behavior relevant to cursor validation, membership, and idempotency. Error response bodies are not yet normalized: Node and Kotlin generally return JSON error objects, while Go currently uses plain-text `http.Error` responses. Do not build cross-server error parsing on a shared body shape yet.
+The shared harness asserts the common success statuses and core message fields, plus the 400/403/409 behavior relevant to cursor validation, membership, and idempotency. Error responses use a JSON object with a string `error` field across the exercised Go, Kotlin, and Node endpoints. The exact message text and the full set of error codes are not yet standardized; clients should branch on HTTP status and treat the message as diagnostic text, not a stable machine code.
 
 The shared harness uses `X-Test-Account` as a test identity shim. This is not authentication. Go and Kotlin expose that shim in their PoCs; Node additionally has bearer-token authentication and disables the test identity in production. These differences are security boundaries, not optional deployment settings. None of these PoCs should be exposed as a public production service on the strength of this contract.
 
