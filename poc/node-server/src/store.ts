@@ -12,6 +12,17 @@ export class ForbiddenError extends Error {}
 export class DispatchPausedError extends Error {}
 export class InvalidRequestError extends Error {}
 
+function normalizeCursor(after: string | number): string {
+  const value = typeof after === "number"
+    ? (Number.isSafeInteger(after) && after >= 0 ? String(after) : "")
+    : after;
+  if (!/^(0|[1-9][0-9]*)$/.test(value) || value.length > 19 ||
+      (value.length === 19 && value > "9223372036854775807")) {
+    throw new InvalidRequestError();
+  }
+  return value;
+}
+
 export class Store {
   constructor(readonly pool: PoolType) {}
 
@@ -156,13 +167,14 @@ export class Store {
     return result.rows;
   }
 
-  async history(account: string, conversation: string, after: number, limit=50): Promise<Message[]> {
-    if (!account || !conversation || !Number.isSafeInteger(after) || after < 0 || limit < 1 || limit > 100) throw new InvalidRequestError();
+  async history(account: string, conversation: string, after: string | number, limit=50): Promise<Message[]> {
+    const cursor = normalizeCursor(after);
+    if (!account || !conversation || limit < 1 || limit > 100) throw new InvalidRequestError();
     const member = await this.pool.query("SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND account_id=$2",[conversation,account]);
     if (member.rowCount !== 1) throw new NotMemberError();
     const result = await this.pool.query<Message>(
       "SELECT m.id AS message_id,m.conversation_id,m.sender_id,m.operation_key,m.payload,m.position,m.reply_to_message_id,m.forwarded_from_message_id,m.edited_at,m.deleted_at FROM messages m WHERE m.conversation_id=$1 AND m.position>$2 AND (m.message_class<>'business_offer' OR m.sender_id=$4 OR EXISTS(SELECT 1 FROM recipient_inbox i WHERE i.message_id=m.id AND i.recipient_id=$4)) ORDER BY m.position LIMIT $3",
-      [conversation,after,limit,account]);
+      [conversation,cursor,limit,account]);
     return result.rows;
   }
 
@@ -260,14 +272,15 @@ export class Store {
     if (result.rowCount !== 1) throw new Error("outbox lease lost while retrying");
   }
 
-  async inbox(account:string,conversation:string,after:number,limit=50):Promise<Message[]> {
-    if(!account || !conversation || !Number.isSafeInteger(after) || after<0 || limit<1 || limit>100) throw new InvalidRequestError();
+  async inbox(account:string,conversation:string,after:string | number,limit=50):Promise<Message[]> {
+    const cursor=normalizeCursor(after);
+    if(!account || !conversation || limit<1 || limit>100) throw new InvalidRequestError();
     const member=await this.pool.query("SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND account_id=$2",[conversation,account]);
     if(member.rowCount!==1) throw new NotMemberError();
     const result=await this.pool.query<Message>(`SELECT m.id AS message_id,m.conversation_id,m.sender_id,m.operation_key,m.payload,m.position,m.reply_to_message_id,m.forwarded_from_message_id,m.edited_at,m.deleted_at
       FROM recipient_inbox i JOIN messages m ON m.id=i.message_id
       WHERE i.recipient_id=$1 AND i.conversation_id=$2 AND i.position>$3
-      ORDER BY i.position LIMIT $4`,[account,conversation,after,limit]);
+      ORDER BY i.position LIMIT $4`,[account,conversation,cursor,limit]);
     return result.rows;
   }
 
