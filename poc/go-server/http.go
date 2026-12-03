@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -35,12 +36,45 @@ func NewAPI(store *Store) http.Handler {
 	return testIdentityOnly(mux, store)
 }
 
+func enforceRateLimit(w http.ResponseWriter, r *http.Request, store *Store, key string, capacity, refillPerSecond float64) bool {
+	allowed, retryAfter, err := store.ConsumeRateLimit(r.Context(), key, capacity, refillPerSecond)
+	if err != nil {
+		writeAPIError(w, http.StatusServiceUnavailable, "temporarily unavailable")
+		return false
+	}
+	if allowed {
+		return true
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+	w.WriteHeader(http.StatusTooManyRequests)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"error": "rate limit exceeded",
+		"retry_after_seconds": retryAfter,
+	})
+	return false
+}
+
+func peerAddress(remoteAddr string) string {
+	if host, _, err := net.SplitHostPort(remoteAddr); err == nil && host != "" {
+		return host
+	}
+	if remoteAddr == "" {
+		return "unknown"
+	}
+	return remoteAddr
+}
+
 // testIdentityOnly is a local-development fallback only. Production requests must
 // carry a valid Node-issued bearer session; caller-controlled account headers are never trusted.
 func testIdentityOnly(next http.Handler, store *Store) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
 			next.ServeHTTP(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/v1/") &&
+			!enforceRateLimit(w, r, store, "ip:api:"+peerAddress(r.RemoteAddr), 300, 10) {
 			return
 		}
 		if authorization := r.Header.Get("Authorization"); authorization != "" {
@@ -59,6 +93,16 @@ func testIdentityOnly(next http.Handler, store *Store) http.Handler {
 				return
 			}
 			ctx := context.WithValue(r.Context(), accountContextKey{}, account)
+			if !enforceRateLimit(w, r, store, "account:"+account, 120, 2) {
+				return
+			}
+			if r.Method == http.MethodPost {
+				parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+				if len(parts) == 4 && parts[0] == "v1" && parts[1] == "conversations" && parts[3] == "messages" &&
+					!enforceRateLimit(w, r, store, "account:message-write:"+account, 30, 1) {
+					return
+				}
+			}
 			next.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
@@ -73,6 +117,16 @@ func testIdentityOnly(next http.Handler, store *Store) http.Handler {
 			return
 		}
 		ctx := context.WithValue(r.Context(), accountContextKey{}, account)
+		if !enforceRateLimit(w, r, store, "account:"+account, 120, 2) {
+			return
+		}
+		if r.Method == http.MethodPost {
+			parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+			if len(parts) == 4 && parts[0] == "v1" && parts[1] == "conversations" && parts[3] == "messages" &&
+				!enforceRateLimit(w, r, store, "account:message-write:"+account, 30, 1) {
+				return
+			}
+		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
