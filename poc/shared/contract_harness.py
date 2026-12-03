@@ -154,9 +154,9 @@ def main():
                             "alice", {"operation_key": key, "payload": "contract-check"})
     assert status == 202 and retry["message_id"] == first["message_id"], (status, retry)
     assert_message_v1(retry, "idempotent retry response")
-    status, _ = request(base, "POST", f"/v1/conversations/{conversation}/messages",
-                        "alice", {"operation_key": key, "payload": "changed"})
-    assert_error_v1(status, _, 409, "idempotency conflict")
+    status, body = request(base, "POST", f"/v1/conversations/{conversation}/messages",
+                           "alice", {"operation_key": key, "payload": "changed"})
+    assert_error_v1(status, body, 409, "idempotency conflict")
 
     # Concurrent retries must converge to one logical message.
     parallel_key = "parallel-" + str(uuid.uuid4())
