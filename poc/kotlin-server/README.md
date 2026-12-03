@@ -19,6 +19,7 @@ Requires JDK 21+, Maven 3.9+ and PostgreSQL 17+.
     export SPRING_DATASOURCE_URL='jdbc:postgresql://localhost:5432/jetson_poc'
     export SPRING_DATASOURCE_USERNAME='jetson'
     export SPRING_DATASOURCE_PASSWORD='jetson_test_only'
+    export NODE_ENV=test JETSON_ALLOW_TEST_IDENTITY=true
     mvn -B test
     mvn spring-boot:run
 
