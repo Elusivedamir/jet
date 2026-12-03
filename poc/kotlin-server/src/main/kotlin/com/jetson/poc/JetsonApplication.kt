@@ -41,8 +41,10 @@ class ConflictException: RuntimeException()
 class NotMemberException: RuntimeException()
 class InvalidRequestException: RuntimeException()
 
+private val canonicalCursorPattern = Regex("0|[1-9][0-9]*")
+
 internal fun parseCanonicalCursor(raw: String): Long {
-    if (!Regex("0|[1-9][0-9]*").matches(raw)) throw InvalidRequestException()
+    if (!canonicalCursorPattern.matches(raw)) throw InvalidRequestException()
     return raw.toLongOrNull() ?: throw InvalidRequestException()
 }
 
@@ -159,7 +161,7 @@ class MessageController(private val store:MessageStore) {
     @GetMapping("/v1/conversations/{conversation}/events",produces=[MediaType.TEXT_EVENT_STREAM_VALUE])
     fun events(@RequestHeader("X-Test-Account") account:String,@PathVariable conversation:String,@RequestParam(defaultValue="0") after:String,@RequestHeader(value="Last-Event-ID",required=false) lastEventId:String?):StreamingResponseBody {
         store.inbox(account,conversation,0)
-        val resume=if(lastEventId.isNullOrBlank()) parseCanonicalCursor(after) else parseCanonicalCursor(lastEventId)
+        val resume=if(lastEventId.isNullOrEmpty()) parseCanonicalCursor(after) else parseCanonicalCursor(lastEventId)
         return StreamingResponseBody { output ->
             var cursor=resume
             while(!Thread.currentThread().isInterrupted) {
