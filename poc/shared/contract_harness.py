@@ -176,6 +176,16 @@ def main():
     status, _ = request(base, "GET", f"/v1/conversations/{conversation}/messages?after=-1",
                         "alice")
     assert status == 400, f"negative history cursor should be rejected, got {status}"
+    # A cursor above JavaScript's MAX_SAFE_INTEGER must remain exact across
+    # the Node/Go/Kotlin adapters and PostgreSQL BIGINT comparison.
+    status, high_cursor_history = request(
+        base, "GET",
+        f"/v1/conversations/{conversation}/messages?after=9007199254740993",
+        "alice",
+    )
+    assert status == 200 and high_cursor_history == [], (
+        f"large decimal history cursor was not preserved: HTTP {status}, {high_cursor_history}"
+    )
     status, _ = request(base, "GET", f"/v1/conversations/{conversation}/events?after=-1",
                         "bob")
     assert status == 400, f"negative SSE cursor should be rejected, got {status}"
