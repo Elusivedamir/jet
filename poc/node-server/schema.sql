@@ -345,7 +345,7 @@ CREATE INDEX IF NOT EXISTS business_consent_events_recipient_idx
 
 
 -- Shared expiring leases bound long-lived SSE streams across Node replicas.
--- Account and peer identifiers are HMAC digests; raw identifiers are not persisted.
+-- Account and peer identifiers are stored as HMAC digests, never as raw identifiers.
 CREATE TABLE IF NOT EXISTS sse_connection_leases (
   lease_id UUID PRIMARY KEY,
   account_key TEXT NOT NULL CHECK (char_length(account_key)=64),
