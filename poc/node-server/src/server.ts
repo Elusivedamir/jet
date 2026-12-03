@@ -349,23 +349,22 @@ const server=createServer(async(req,res)=>{
       json(res,202,message);return;
     }
     if(req.method==="GET" && match) {
-      const after=Number(url.searchParams.get("after")??0);
-      if(!Number.isSafeInteger(after)||after<0) throw new InvalidRequestError();
+      const after=url.searchParams.get("after")??"0";
       const messages=await store.history(user,decodeURIComponent(match[1]!),after,50);
       json(res,200,messages);return;
     }
     const events=url.pathname.match(/^\/v1\/conversations\/([^/]+)\/events$/);
     if(req.method==="GET" && events) {
       const conversation=decodeURIComponent(events[1]!);
-      let cursor=Number(req.headers["last-event-id"]??url.searchParams.get("after")??0);
-      if(!Number.isSafeInteger(cursor)||cursor<0)throw new InvalidRequestError();
+      let cursor=req.headers["last-event-id"]??url.searchParams.get("after")??"0";
+      if(typeof cursor!=="string")throw new InvalidRequestError();
       // Verify membership before opening a long-lived stream.
       await store.inbox(user,conversation,cursor,1);
       res.writeHead(200,{"content-type":"text/event-stream","cache-control":"no-cache","connection":"keep-alive","x-accel-buffering":"no"});
       const timer=setInterval(async()=>{
         try {
           const messages=await store.inbox(user,conversation,cursor,50);
-          for(const message of messages){res.write(`id: ${message.position}\nevent: message\ndata: ${JSON.stringify(message)}\n\n`);cursor=Number(message.position);}
+          for(const message of messages){res.write(`id: ${message.position}\nevent: message\ndata: ${JSON.stringify(message)}\n\n`);cursor=String(message.position);}
           if(!messages.length)res.write(": keepalive\n\n");
         } catch { clearInterval(timer);res.end(); }
       },750);
