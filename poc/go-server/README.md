@@ -12,12 +12,13 @@
 - Conversation-membership checks on send and history access.
 - Cursor-based history endpoint.
 - Validates Node-issued bearer sessions against the shared `accounts` / `sessions` tables using the SHA-256 token digest contract.
+- Shared PostgreSQL HMAC token buckets for transport-peer IP, authenticated account and message-write budgets; bucket keys use the same HMAC-SHA256 contract as Node.
 - Test-only identity header (`X-Test-Account`) to isolate the persistence contract. It is accepted only when `JETSON_ALLOW_TEST_IDENTITY=true` and `NODE_ENV` is not `production`; `/healthz` remains public.
 
 ## What it deliberately does not implement
 
 - Credential registration/login and session issuance, rotation or logout endpoints (these remain owned by the Node auth service); production authorization policy beyond conversation membership or device-level push.
-- Production migrations, schema versioning, encryption/E2EE, rate limiting, abuse controls, observability or deployment.
+- Production migrations, schema versioning, encryption/E2EE, advanced route-specific abuse budgets, observability or deployment. Production requires `RATE_LIMIT_HASH_SECRET` of at least 32 bytes; `JETSON_TEST_RATE_LIMIT_SCALE` is honored only in `NODE_ENV=test`.
 - Group conversations; a send is rejected unless there is exactly one recipient besides the sender.
 
 Do not expose this service to the public internet. The Go PoC validates shared Node-issued bearer sessions but does not issue credentials or provide the complete session lifecycle. The test identity shim is disabled by default and rejects all `/v1/` requests in production mode. CI exercises bearer-token validation and verifies that a spoofed `X-Test-Account` receives HTTP 401 when the shim is disabled.
