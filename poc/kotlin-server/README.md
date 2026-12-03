@@ -7,7 +7,7 @@
 - Spring Boot 3.4.4 / Kotlin 2.0.21 / JDK 21 / PostgreSQL.
 - TransactionTemplate covers sender-scoped idempotency, conversation sequence, message row and one recipient outbox intent.
 - HTTP acceptance follows successful commit.
-- Scheduled worker claims with FOR UPDATE SKIP LOCKED, expiring lease and fencing token.
+- Scheduled worker polls every 250 ms, claims up to 40 rows with FOR UPDATE SKIP LOCKED, uses 30-second leases and fencing tokens, and dispatches up to four rows concurrently.
 - Dispatch atomically creates recipient inbox row and completes the outbox item.
 - SSE endpoint resumes from the after cursor; recipient acknowledgement is persisted separately.
 - Retry uses bounded exponential delay and terminal failure after eight attempts.
