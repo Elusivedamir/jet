@@ -10,6 +10,7 @@
 | Sender-scoped idempotency | Yes | Yes | Yes |
 | Conversation sequence | Yes | Yes | Yes |
 | Worker claim with `SKIP LOCKED` and lease fencing | Yes | Yes | Yes |
+| Default outbox worker: poll / batch / concurrency / lease | 250 ms / 40 / 4 / 30 s | 250 ms / 40 / 4 / 30 s | 250 ms / 40 / 4 / 30 s |
 | Recipient inbox and acknowledgement | Yes | Yes | Yes |
 | HTTP send/history/SSE/ack PoC | Yes | Yes | Yes |
 | Canonical decimal cursor validation (including no leading zeroes) | Yes | Yes | Yes |
@@ -30,7 +31,11 @@
 
 ## Validation already present
 
-The shared CI workflow exercises the three language implementations against PostgreSQL and runs common delivery/recovery probes. The v1 harness now checks canonical decimal cursor syntax (including rejection of leading zeroes), exact large-cursor handling, and the JSON error envelope for the shared 400/403/409 cases. Error message text is diagnostic and is not a stable machine code. Each language also has implementation-specific tests. Treat CI as evidence for the tested scenarios only; it is not evidence of production authentication, SSE capacity, cross-language feature parity, or a completed security review.
+The shared CI workflow exercises the three language implementations against PostgreSQL and runs common delivery/recovery probes. The v1 harness now checks canonical decimal cursor syntax (including rejection of leading zeroes), exact large-cursor handling, and the JSON error envelope for the shared 400/403/409 cases. Error message text is diagnostic and is not a stable machine code. Each language also has implementation-specific tests.
+
+The worker defaults are now aligned at 250 ms polling, batches of 40, four concurrent dispatches and 30-second leases. Earlier CI benchmark artifacts were collected before this alignment (Go/Kotlin processed batches serially while Node used four concurrent dispatches), so those measurements must not be used as a language-performance ranking. A fresh same-commit run is required to compare throughput, latency, memory and outbox drain behavior. Even after alignment, hosted-runner measurements are directional only, not production capacity or SLO evidence.
+
+Treat CI as evidence for the tested scenarios only; it is not evidence of production authentication, SSE capacity, cross-language feature parity, or a completed security review.
 
 ## Next engineering sequence
 
