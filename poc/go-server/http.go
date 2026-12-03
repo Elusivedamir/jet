@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,21 +32,39 @@ func NewAPI(store *Store) http.Handler {
 	mux.HandleFunc("GET /v1/conversations/{conversationID}/messages", api.history)
 	mux.HandleFunc("GET /v1/conversations/{conversationID}/events", api.events)
 	mux.HandleFunc("POST /v1/messages/{messageID}/ack", api.acknowledge)
-	return testIdentityOnly(mux)
+	return testIdentityOnly(mux, store)
 }
 
-// testIdentityOnly is intentionally unsuitable for production authentication.
-// It exists solely to isolate the persistence contract in the local PoC.
-// The health endpoint is also behind this wrapper; the shared harness sends the test identity.
-func testIdentityOnly(next http.Handler) http.Handler {
+// testIdentityOnly is a local-development fallback only. Production requests must
+// carry a valid Node-issued bearer session; caller-controlled account headers are never trusted.
+func testIdentityOnly(next http.Handler, store *Store) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if authorization := r.Header.Get("Authorization"); authorization != "" {
+			token, ok := strings.CutPrefix(authorization, "Bearer ")
+			if !ok || !validSessionToken(token) {
+				writeAPIError(w, http.StatusUnauthorized, "invalid bearer session")
+				return
+			}
+			account, err := store.AuthenticateToken(r.Context(), token)
+			if err != nil {
+				writeAPIError(w, http.StatusInternalServerError, "authentication lookup failed")
+				return
+			}
+			if account == "" {
+				writeAPIError(w, http.StatusUnauthorized, "invalid bearer session")
+				return
+			}
+			ctx := context.WithValue(r.Context(), accountContextKey{}, account)
+			next.ServeHTTP(w, r.WithContext(ctx))
+			return
+		}
 		if strings.EqualFold(os.Getenv("NODE_ENV"), "production") ||
 			os.Getenv("JETSON_ALLOW_TEST_IDENTITY") != "true" {
-			writeAPIError(w, http.StatusUnauthorized, "test identity disabled")
+			writeAPIError(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
 		account := strings.TrimSpace(r.Header.Get("X-Test-Account"))
@@ -55,6 +75,41 @@ func testIdentityOnly(next http.Handler) http.Handler {
 		ctx := context.WithValue(r.Context(), accountContextKey{}, account)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func validSessionToken(token string) bool {
+	if len(token) < 40 || len(token) > 64 {
+		return false
+	}
+	for _, char := range token {
+		if !((char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') ||
+			(char >= '0' && char <= '9') || char == '_' || char == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Store) AuthenticateToken(ctx context.Context, token string) (string, error) {
+	digest := sha256.Sum256([]byte(token))
+	rows, err := s.pool.Query(ctx, `
+		SELECT a.id
+		FROM sessions s
+		JOIN accounts a ON a.id=s.account_id
+		WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()
+	`, hex.EncodeToString(digest[:]))
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		return "", rows.Err()
+	}
+	var account string
+	if err := rows.Scan(&account); err != nil {
+		return "", err
+	}
+	return account, rows.Err()
 }
 
 type accountContextKey struct{}
