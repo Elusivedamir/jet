@@ -15,7 +15,6 @@
 
 ## What it deliberately does not implement
 
-- Real authentication, password/session management or authorization policy beyond test membership.
 - Real authentication, password/session management, production authorization policy or device-level push.
 - Production migrations, schema versioning, encryption/E2EE, rate limiting, abuse controls, observability or deployment.
 - Group conversations; a send is rejected unless there is exactly one recipient besides the sender.
@@ -28,6 +27,7 @@ Requires Go 1.26.11+ and PostgreSQL 17 (or compatible PostgreSQL). The current c
 
 ```sh
 export DATABASE_URL='postgres://jetson:jetson_test_only@localhost:5432/jetson_poc?sslmode=disable'
+export NODE_ENV=test JETSON_ALLOW_TEST_IDENTITY=true
 go mod tidy
 go test ./...
 go run .
