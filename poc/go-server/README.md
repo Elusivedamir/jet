@@ -61,7 +61,7 @@ The worker consumes the durable outbox into a PostgreSQL recipient inbox. This p
 
 ## Recipient delivery extension
 
-The worker claims pending/expired items with SKIP LOCKED, assigns an expiring lease and fencing token, and writes a durable recipient_inbox row in the same transaction that marks the outbox item completed. A worker can write only while its fencing token is current and its lease has not expired; an expired or replaced lease cannot complete or reschedule the item. Failures are rescheduled with bounded exponential delay; after eight attempts the item enters terminal_failure.
+The worker polls every 250 ms, claims up to 40 pending/expired items with SKIP LOCKED, assigns a 30-second lease and fencing token, and dispatches up to four items concurrently. It writes a durable recipient_inbox row in the same transaction that marks the outbox item completed. A worker can write only while its fencing token is current and its lease has not expired; an expired or replaced lease cannot complete or reschedule the item. Failures are rescheduled with bounded exponential delay; after eight attempts the item enters terminal_failure.
 
 - GET /v1/conversations/{id}/events?after=0 — polling-backed SSE stream, resumable by cursor (Last-Event-ID is also accepted).
 - POST /v1/messages/{id}/ack — idempotent recipient acknowledgement.
