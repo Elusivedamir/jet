@@ -407,3 +407,21 @@ func TestWriteAPIErrorUsesJSONEnvelope(t *testing.T) {
 		t.Fatalf("unexpected error envelope: %#v", body)
 	}
 }
+
+
+func TestParseCursorRejectsNonCanonicalDecimal(t *testing.T) {
+	for _, raw := range []string{"01", "000", "+1", "-1", " 1", "9223372036854775808"} {
+		req := httptest.NewRequest(http.MethodGet, "/v1/conversations/room-a/messages?after="+raw, nil)
+		if _, err := parseCursor(req); err == nil {
+			t.Errorf("parseCursor(%q) unexpectedly succeeded", raw)
+		}
+	}
+	req := httptest.NewRequest(http.MethodGet, "/v1/conversations/room-a/messages?after=0", nil)
+	if cursor, err := parseCursor(req); err != nil || cursor != 0 {
+		t.Fatalf("canonical zero cursor failed: cursor=%d err=%v", cursor, err)
+	}
+	req = httptest.NewRequest(http.MethodGet, "/v1/conversations/room-a/messages?after=7", nil)
+	if cursor, err := parseCursor(req); err != nil || cursor != 7 {
+		t.Fatalf("canonical positive cursor failed: cursor=%d err=%v", cursor, err)
+	}
+}
