@@ -41,7 +41,7 @@ data: <JSON message object>
 
 ```
 
-The `data` object follows the message schema. `Last-Event-ID`, when supplied, takes precedence over the `after` query parameter in the implementations exercised by the shared harness. Reconnect from the last consumed position; clients should deduplicate by `message_id` as an additional safeguard.
+The `data` object follows the message schema. `Last-Event-ID`, when supplied, takes precedence over the `after` query parameter. The selected value is validated; an invalid header must produce HTTP 400 and must not silently fall back to a valid query parameter. The shared harness checks this explicitly with `Last-Event-ID: 01` and `after=0`. Reconnect from the last consumed position; clients should deduplicate by `message_id` as an additional safeguard.
 
 ## Error and authentication boundaries
 
