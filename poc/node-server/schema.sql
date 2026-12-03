@@ -342,3 +342,20 @@ CREATE TABLE IF NOT EXISTS business_consent_events (
 );
 CREATE INDEX IF NOT EXISTS business_consent_events_recipient_idx
   ON business_consent_events(recipient_id,created_at DESC);
+
+
+-- Shared expiring leases bound long-lived SSE streams across Node replicas.
+-- Account and peer identifiers are HMAC digests; raw identifiers are not persisted.
+CREATE TABLE IF NOT EXISTS sse_connection_leases (
+  lease_id UUID PRIMARY KEY,
+  account_key TEXT NOT NULL CHECK (char_length(account_key)=64),
+  peer_key TEXT NOT NULL CHECK (char_length(peer_key)=64),
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sse_connection_leases_expiry_idx
+  ON sse_connection_leases(expires_at);
+CREATE INDEX IF NOT EXISTS sse_connection_leases_account_idx
+  ON sse_connection_leases(account_key,expires_at);
+CREATE INDEX IF NOT EXISTS sse_connection_leases_peer_idx
+  ON sse_connection_leases(peer_key,expires_at);

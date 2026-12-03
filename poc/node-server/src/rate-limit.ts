@@ -13,7 +13,7 @@ if(process.env.NODE_ENV==="production" && (!configuredHmacSecret || Buffer.byteL
 }
 const hmacSecret=configuredHmacSecret??process.env.DATABASE_URL??"jetson-rate-limit-development-only";
 
-function digest(value:string):string {
+export function rateLimitDigest(value:string):string {
   return createHmac("sha256",hmacSecret).update(value,"utf8").digest("hex");
 }
 
@@ -51,7 +51,7 @@ export class RateLimitStore {
         refilled_at=statement_timestamp(),
         updated_at=statement_timestamp()
       RETURNING last_allowed AS allowed,tokens,refill_per_second
-    `,[digest(key),capacity,refillPerSecond]);
+    `,[rateLimitDigest(key),capacity,refillPerSecond]);
     const row=result.rows[0]!;
     this.callsSinceCleanup++;
     if(this.callsSinceCleanup>=256) {

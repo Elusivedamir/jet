@@ -10,6 +10,7 @@ import { ConsentStore, ConsentError } from "./consent.js";
 import { CampaignStore, CampaignError } from "./campaigns.js";
 import { RateLimitStore } from "./rate-limit.js";
 import { SseConnectionRegistry } from "./sse-limits.js";
+import { SseConnectionStore } from "./sse-store.js";
 
 const poolMax=Number(process.env.DATABASE_POOL_MAX??"10");
 if(!Number.isInteger(poolMax)||poolMax<4||poolMax>100) throw new Error("DATABASE_POOL_MAX must be between 4 and 100");
@@ -30,12 +31,21 @@ function boundedPositiveInt(name:string, fallback:number, min:number, max:number
   }
   return value;
 }
+const sseMaxConnections=boundedPositiveInt("SSE_MAX_CONNECTIONS",1000,1,100000);
+const sseMaxConnectionsPerAccount=boundedPositiveInt("SSE_MAX_CONNECTIONS_PER_ACCOUNT",5,1,100000);
+const sseMaxConnectionsPerIp=boundedPositiveInt("SSE_MAX_CONNECTIONS_PER_IP",20,1,100000);
 const sseConnections=new SseConnectionRegistry(
-  boundedPositiveInt("SSE_MAX_CONNECTIONS",1000,1,100000),
-  boundedPositiveInt("SSE_MAX_CONNECTIONS_PER_ACCOUNT",5,1,100000),
-  boundedPositiveInt("SSE_MAX_CONNECTIONS_PER_IP",20,1,100000)
+  sseMaxConnections,
+  sseMaxConnectionsPerAccount,
+  sseMaxConnectionsPerIp
 );
+const sseStore=new SseConnectionStore(pool,{
+  maxGlobal:sseMaxConnections,
+  maxPerAccount:sseMaxConnectionsPerAccount,
+  maxPerPeer:sseMaxConnectionsPerIp
+});
 const sseMaxLifetimeMs=boundedPositiveInt("SSE_MAX_LIFETIME_MS",900000,60000,3600000);
+const sseLeaseRenewalMs=10000;
 const testRateLimitScale = process.env.NODE_ENV === "test"
   ? Number(process.env.JETSON_TEST_RATE_LIMIT_SCALE ?? "1")
   : 1;
@@ -376,8 +386,24 @@ const server=createServer(async(req,res)=>{
       let cursor: string = rawCursor;
       // Verify membership before reserving a long-lived connection.
       await store.inbox(user,conversation,cursor,1);
-      const admission=sseConnections.tryAcquire(user,req.socket.remoteAddress??"unknown");
+      const peer=req.socket.remoteAddress??"unknown";
+      let sharedAdmission:Awaited<ReturnType<SseConnectionStore["acquire"]>>;
+      try {
+        sharedAdmission=await sseStore.acquire(user,peer);
+      } catch {
+        json(res,503,{error:"SSE admission temporarily unavailable"});
+        return;
+      }
+      if(!sharedAdmission.leaseId) {
+        const status=sharedAdmission.rejectedBy==="global"?503:429;
+        res.writeHead(status,{"content-type":"application/json","cache-control":"no-store","retry-after":"5"});
+        res.end(JSON.stringify({error:"SSE connection limit reached",retry_after_seconds:5}));
+        return;
+      }
+      const sharedLeaseId=sharedAdmission.leaseId;
+      const admission=sseConnections.tryAcquire(user,peer);
       if(!admission.lease) {
+        void sseStore.release(sharedLeaseId).catch(()=>undefined);
         const status=admission.rejectedBy==="global"?503:429;
         res.writeHead(status,{"content-type":"application/json","cache-control":"no-store","retry-after":"5"});
         res.end(JSON.stringify({error:"SSE connection limit reached",retry_after_seconds:5}));
@@ -387,15 +413,28 @@ const server=createServer(async(req,res)=>{
       let closed=false;
       let polling=false;
       let pollTimer:NodeJS.Timeout|undefined;
+      let renewalTimer:NodeJS.Timeout|undefined;
       const cleanup=()=>{
         if(closed)return;
         closed=true;
         if(pollTimer)clearTimeout(pollTimer);
+        if(renewalTimer)clearTimeout(renewalTimer);
         clearTimeout(lifetimeTimer);
         admission.lease!.release();
+        void sseStore.release(sharedLeaseId).catch(()=>undefined);
       };
       const lifetimeTimer=setTimeout(()=>{cleanup();res.end();},sseMaxLifetimeMs);
       admission.lease!.setCloseHandler(()=>{cleanup();res.end();});
+      const renewLease=async()=>{
+        if(closed)return;
+        try {
+          if(!await sseStore.renew(sharedLeaseId)){cleanup();res.end();return;}
+        } catch {
+          cleanup();res.end();return;
+        }
+        if(!closed)renewalTimer=setTimeout(()=>void renewLease(),sseLeaseRenewalMs);
+      };
+      renewalTimer=setTimeout(()=>void renewLease(),sseLeaseRenewalMs);
       const poll=async()=>{
         if(closed||polling)return;
         polling=true;
