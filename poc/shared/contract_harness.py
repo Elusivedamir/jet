@@ -175,6 +175,12 @@ def main():
     status, body = request(base, "GET", f"/v1/conversations/{conversation}/messages?after=-1",
                            "alice")
     assert_error_v1(status, body, 400, "negative history cursor")
+    for endpoint in ("messages?after=01", "events?after=01"):
+        status, body = request(
+            base, "GET", f"/v1/conversations/{conversation}/{endpoint}", "alice"
+        )
+        assert_error_v1(status, body, 400, f"non-canonical cursor {endpoint}")
+
     # A cursor above JavaScript's MAX_SAFE_INTEGER must remain exact across
     # the Node/Go/Kotlin adapters and PostgreSQL BIGINT comparison.
     status, high_cursor_history = request(
