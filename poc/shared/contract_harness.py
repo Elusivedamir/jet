@@ -57,16 +57,8 @@ def assert_message_v1(message, context):
         ):
             raise AssertionError(f"{context}: {field} does not match the v1 schema")
     position = message["position"]
-    # Node's pg driver serializes BIGINT as a decimal string; Go and Kotlin
-    # currently serialize it as a JSON integer. Both are accepted in v1 PoC.
-    if type(position) is int:
-        valid_position = position > 0
-    elif isinstance(position, str):
-        valid_position = position.isdecimal() and int(position) > 0
-    else:
-        valid_position = False
-    if not valid_position:
-        raise AssertionError(f"{context}: position must be a positive integer or decimal string")
+    if not isinstance(position, str) or not position.isdecimal() or int(position) <= 0:
+        raise AssertionError(f"{context}: position must be a positive decimal string")
 
 def sse_event(base, conversation, after, timeout=12, use_last_event_id=False):
     parsed = urllib.parse.urlsplit(base)
