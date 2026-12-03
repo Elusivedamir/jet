@@ -119,6 +119,9 @@ func parseCursor(r *http.Request) (int64, error) {
 	if raw == "" {
 		return 0, nil
 	}
+	if raw != "0" && (raw[0] == '0' || strings.Trim(raw, "0123456789") != "") {
+		return 0, ErrInvalidRequest
+	}
 	cursor, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || cursor < 0 {
 		return 0, ErrInvalidRequest
