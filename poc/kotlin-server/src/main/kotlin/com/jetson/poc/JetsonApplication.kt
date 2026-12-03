@@ -181,8 +181,8 @@ class OutboxScheduler(
 
 @Component
 class TestIdentityGuard(
-    @Value("\\${JETSON_ALLOW_TEST_IDENTITY:false}") private val allowTestIdentity:Boolean,
-    @Value("\\${NODE_ENV:}") private val nodeEnv:String
+    @Value("\${JETSON_ALLOW_TEST_IDENTITY:false}") private val allowTestIdentity:Boolean,
+    @Value("\${NODE_ENV:}") private val nodeEnv:String
 ) : OncePerRequestFilter() {
     override fun doFilterInternal(
         request:HttpServletRequest,
