@@ -1,10 +1,17 @@
 # Kotlin PoC dependency license review
 
-**Latest PR-head evidence:** GitHub Actions run [46401096625](https://github.com/Elusivedamir/jet/actions/runs/46401096625), commit `ef83c0de618c8ac590a77c1c147de1de72614cfd`, artifact `kotlin-message-poc-evidence` (artifact ID `15370415771`). The exact-head SBOM contains 41 components and the policy report flags exactly one component: `jakarta.annotation-api` 2.1.1, with declared licenses EPL-2.0 and GPL-2.0-with-classpath-exception. The hard-crash/restart harness passed all three recovery cases; the shared contract probe passed. Trivy reported zero vulnerabilities in the scanned targets. The workflow fails only at the conservative license-policy gate.
+**Latest completed license evidence:** GitHub Actions run [47056447946](https://github.com/Elusivedamir/jet/actions/runs/47056447946), commit `6548ea0264b386a85637394ffbf2151dbce277a6`, artifact `kotlin-message-poc-evidence` (artifact ID `15695785087`). The artifact was downloaded and inspected. Its exact-head SBOM contains 41 components and the policy report flags exactly one component: `jakarta.annotation-api` 2.1.1, with declared licenses EPL-2.0 and GPL-2.0-with-classpath-exception. The hard-crash/restart and shared contract harness passed. Trivy reported no vulnerabilities in the scanned targets. The workflow fails only at the conservative license-policy gate.
+
+The current PR head is `ca15b4c5469a262788c497455887f23ab76bb6a6`. It changes only Kotlin cursor validation and its test; no dependency or build configuration changed. The corresponding Kotlin verification run [47057240089](https://github.com/Elusivedamir/jet/actions/runs/47057240089) is in progress. Its SBOM/license result is expected to remain unchanged unless the dependency graph unexpectedly changes.
 
 ## Current result
 
-The artifact for the exact PR head `ef83c0de` was downloaded and inspected. Its generated CycloneDX report has `component_count: 41`, `review_required_count: 1`, and `status: REVIEW_REQUIRED`. The sole flagged record is:
+The downloaded artifact `15695785087` contains:
+- `component_count: 41`
+- `review_required_count: 1`
+- `status: REVIEW_REQUIRED`
+
+The sole flagged record is:
 
 | Component | Version | SBOM license declarations | Decision |
 |---|---:|---|---|
@@ -20,7 +27,7 @@ The Logback findings have been removed by excluding Spring Boot's default loggin
 
 ## Engineering follow-up
 
-1. **Completed on exact PR-head run 46401096625:** inspected the 41-component SBOM, the component-level policy report, the resolved Maven dependency tree, crash/restart evidence and Trivy report.
+1. **Completed on run 47056447946:** inspected the 41-component SBOM, component-level policy report, resolved Maven dependency tree, crash/restart evidence and Trivy report.
 2. Keep `jakarta.annotation-api` in the runtime graph for now. Its transitive source and runtime necessity are established; removing it without a compatible API replacement is not a safe license-only fix.
 3. Obtain a legal/product decision for the exact artifact and the applicable EPL-2.0 or GPL-2.0-with-classpath-exception licensing option. Record the selected license, obligations and approved use before considering a narrow, artifact-specific policy exception.
 4. If a replacement or approved exception is proposed, regenerate the Maven dependency lock, SBOM and license report, then rerun compilation, PostgreSQL integration, startup and all hard crash/restart tests.
