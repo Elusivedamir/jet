@@ -11,6 +11,7 @@
 - Dispatch atomically creates recipient inbox row and completes the outbox item.
 - SSE endpoint resumes from the after cursor; recipient acknowledgement is persisted separately.
 - Retry uses bounded exponential delay and terminal failure after eight attempts.
+- Shared PostgreSQL HMAC token buckets limit transport-peer IP, authenticated account and message-write budgets. Production requires `RATE_LIMIT_HASH_SECRET` of at least 32 bytes; `JETSON_TEST_RATE_LIMIT_SCALE` is honored only in `NODE_ENV=test`.
 
 ## Run
 
@@ -32,7 +33,7 @@ The schema is initialized from classpath SQL at startup. The API validates Node-
 - GET /v1/conversations/{id}/events?after=0 — SSE stream.
 - POST /v1/messages/{id}/ack — recipient acknowledgement.
 
-Exactly one recipient besides the sender is supported. No production auth, migrations, E2EE, abuse controls, load benchmark or release readiness is claimed. CI runs Maven in strict checksum mode (`-C`), captures the resolved dependency tree and generates a CycloneDX SBOM. Maven still has no committed full transitive dependency lock; reproducibility review remains open.
+Exactly one recipient besides the sender is supported. Credential issuance/session lifecycle, migrations, E2EE, advanced route-specific abuse controls, SSE connection admission, or release readiness are not claimed. CI runs Maven in strict checksum mode (`-C`), captures the resolved dependency tree and generates a CycloneDX SBOM. Maven still has no committed full transitive dependency lock; reproducibility review remains open.
 
 ## Dependency licensing
 
