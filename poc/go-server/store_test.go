@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"fmt"
 	"os"
 	"sync"
@@ -384,5 +387,24 @@ func TestOutboxInsertFailureRollsBackMessageAndSequence(t *testing.T) {
 	}
 	if messages != 0 || outbox != 0 || counters != 0 {
 		t.Fatalf("transaction was not atomic: messages=%d outbox=%d counters=%d", messages, outbox, counters)
+	}
+}
+
+
+func TestWriteAPIErrorUsesJSONEnvelope(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	writeAPIError(recorder, http.StatusConflict, "operation key conflict")
+	if recorder.Code != http.StatusConflict {
+		t.Fatalf("want HTTP %d, got %d", http.StatusConflict, recorder.Code)
+	}
+	if got := recorder.Header().Get("Content-Type"); got != "application/json" {
+		t.Fatalf("want application/json, got %q", got)
+	}
+	var body map[string]string
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatalf("error body is not valid JSON: %v", err)
+	}
+	if body["error"] != "operation key conflict" {
+		t.Fatalf("unexpected error envelope: %#v", body)
 	}
 }
