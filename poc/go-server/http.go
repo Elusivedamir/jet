@@ -15,7 +15,11 @@ import (
 	"time"
 )
 
-type API struct { store *Store; sse *sseLimiter; sseMaxLifetime time.Duration }
+type API struct {
+	store          *Store
+	sse            *sseLimiter
+	sseMaxLifetime time.Duration
+}
 
 func writeAPIError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "application/json")
@@ -273,7 +277,9 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 	release, rejectedBy := a.sse.acquire(account, peerAddress(r.RemoteAddr))
 	if release == nil {
 		status := http.StatusTooManyRequests
-		if rejectedBy == "global" { status = http.StatusServiceUnavailable }
+		if rejectedBy == "global" {
+			status = http.StatusServiceUnavailable
+		}
 		w.Header().Set("Retry-After", "5")
 		writeAPIError(w, status, "SSE connection limit reached")
 		return

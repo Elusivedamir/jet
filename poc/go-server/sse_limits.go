@@ -37,17 +37,25 @@ func newSSELimiter(maxGlobal, maxPerAccount, maxPerPeer int) (*sseLimiter, error
 
 func newSSELimiterFromEnv() (*sseLimiter, time.Duration, error) {
 	global, err := envInt("SSE_MAX_CONNECTIONS", 1000)
-	if err != nil { return nil, 0, fmt.Errorf("SSE_MAX_CONNECTIONS must be an integer: %w", err) }
+	if err != nil {
+		return nil, 0, fmt.Errorf("SSE_MAX_CONNECTIONS must be an integer: %w", err)
+	}
 	account, err := envInt("SSE_MAX_CONNECTIONS_PER_ACCOUNT", 5)
-	if err != nil { return nil, 0, fmt.Errorf("SSE_MAX_CONNECTIONS_PER_ACCOUNT must be an integer: %w", err) }
+	if err != nil {
+		return nil, 0, fmt.Errorf("SSE_MAX_CONNECTIONS_PER_ACCOUNT must be an integer: %w", err)
+	}
 	peer, err := envInt("SSE_MAX_CONNECTIONS_PER_IP", 20)
-	if err != nil { return nil, 0, fmt.Errorf("SSE_MAX_CONNECTIONS_PER_IP must be an integer: %w", err) }
+	if err != nil {
+		return nil, 0, fmt.Errorf("SSE_MAX_CONNECTIONS_PER_IP must be an integer: %w", err)
+	}
 	lifetime, err := envInt("SSE_MAX_LIFETIME_MS", 900000)
 	if err != nil || lifetime < 60000 || lifetime > 3600000 {
 		return nil, 0, fmt.Errorf("SSE_MAX_LIFETIME_MS must be between 60000 and 3600000")
 	}
 	limiter, err := newSSELimiter(global, account, peer)
-	if err != nil { return nil, 0, err }
+	if err != nil {
+		return nil, 0, err
+	}
 	return limiter, time.Duration(lifetime) * time.Millisecond, nil
 }
 

@@ -29,7 +29,9 @@ func TestSSELimiterEnforcesGlobalAccountAndPeerCaps(t *testing.T) {
 	releaseB1()
 	releaseB2()
 	releaseC()
-	if got := limiter.activeConnections(); got != 0 { t.Fatalf("active connections = %d, want 0", got) }
+	if got := limiter.activeConnections(); got != 0 {
+		t.Fatalf("active connections = %d, want 0", got)
+	}
 }
 
 func TestSSELimiterReleaseIsIdempotent(t *testing.T) {
@@ -42,6 +44,10 @@ func TestSSELimiterReleaseIsIdempotent(t *testing.T) {
 }
 
 func TestSSELimiterRejectsInvalidLimits(t *testing.T) {
-	if _, err := newSSELimiter(0, 1, 1); err == nil { t.Fatal("expected invalid global cap") }
-	if _, err := newSSELimiter(1, 100001, 1); err == nil { t.Fatal("expected invalid account cap") }
+	if _, err := newSSELimiter(0, 1, 1); err == nil {
+		t.Fatal("expected invalid global cap")
+	}
+	if _, err := newSSELimiter(1, 100001, 1); err == nil {
+		t.Fatal("expected invalid account cap")
+	}
 }
