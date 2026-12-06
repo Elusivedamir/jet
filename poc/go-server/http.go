@@ -29,7 +29,9 @@ func writeAPIError(w http.ResponseWriter, status int, message string) {
 
 func NewAPI(store *Store) http.Handler {
 	limiter, lifetime, err := newSSELimiterFromEnv()
-	if err != nil { panic(err) }
+	if err != nil {
+		panic(err)
+	}
 	api := &API{store: store, sse: limiter, sseMaxLifetime: lifetime}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

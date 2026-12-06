@@ -8,10 +8,10 @@ import (
 
 type sseLimiter struct {
 	mu sync.Mutex
-	maxGlobal int
+	maxGlobal     int
 	maxPerAccount int
-	maxPerPeer int
-	active int
+	maxPerPeer    int
+	active        int
 	accounts map[string]int
 	peers map[string]int
 }
@@ -27,9 +27,9 @@ func newSSELimiter(maxGlobal, maxPerAccount, maxPerPeer int) (*sseLimiter, error
 		}
 	}
 	return &sseLimiter{
-		maxGlobal: maxGlobal,
+		maxGlobal:     maxGlobal,
 		maxPerAccount: maxPerAccount,
-		maxPerPeer: maxPerPeer,
+		maxPerPeer:    maxPerPeer,
 		accounts: make(map[string]int),
 		peers: make(map[string]int),
 	}, nil
@@ -84,8 +84,16 @@ func (l *sseLimiter) acquire(account, peer string) (func(), string) {
 			l.mu.Lock()
 			defer l.mu.Unlock()
 			l.active--
-			if l.accounts[account] <= 1 { delete(l.accounts, account) } else { l.accounts[account]-- }
-			if l.peers[peer] <= 1 { delete(l.peers, peer) } else { l.peers[peer]-- }
+			if l.accounts[account] <= 1 {
+				delete(l.accounts, account)
+			} else {
+				l.accounts[account]--
+			}
+			if l.peers[peer] <= 1 {
+				delete(l.peers, peer)
+			} else {
+				l.peers[peer]--
+			}
 		})
 	}
 	return release, ""
