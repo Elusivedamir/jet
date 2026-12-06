@@ -7,13 +7,13 @@ import (
 )
 
 type sseLimiter struct {
-	mu sync.Mutex
+	mu            sync.Mutex
 	maxGlobal     int
 	maxPerAccount int
 	maxPerPeer    int
 	active        int
-	accounts map[string]int
-	peers map[string]int
+	accounts      map[string]int
+	peers         map[string]int
 }
 
 func newSSELimiter(maxGlobal, maxPerAccount, maxPerPeer int) (*sseLimiter, error) {
@@ -30,8 +30,8 @@ func newSSELimiter(maxGlobal, maxPerAccount, maxPerPeer int) (*sseLimiter, error
 		maxGlobal:     maxGlobal,
 		maxPerAccount: maxPerAccount,
 		maxPerPeer:    maxPerPeer,
-		accounts: make(map[string]int),
-		peers: make(map[string]int),
+		accounts:      make(map[string]int),
+		peers:         make(map[string]int),
 	}, nil
 }
 
