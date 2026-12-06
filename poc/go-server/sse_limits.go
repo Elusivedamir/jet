@@ -18,9 +18,9 @@ type sseLimiter struct {
 
 func newSSELimiter(maxGlobal, maxPerAccount, maxPerPeer int) (*sseLimiter, error) {
 	for name, value := range map[string]int{
-		"maxGlobal": maxGlobal,
+		"maxGlobal":     maxGlobal,
 		"maxPerAccount": maxPerAccount,
-		"maxPerPeer": maxPerPeer,
+		"maxPerPeer":    maxPerPeer,
 	} {
 		if value < 1 || value > 100000 {
 			return nil, fmt.Errorf("%s must be between 1 and 100000", name)
