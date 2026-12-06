@@ -30,6 +30,16 @@
 4. **Align message contracts before service substitution.** Go and Kotlin currently implement the narrow one-recipient delivery PoC. Node has additional product schema and workflows. Define versioned request/response/event schemas and compatibility tests before routing the same production traffic across languages.
 5. **Keep the public campaign dispatcher disabled.** The Node PoC has a global kill switch and global/per-business dispatch budgets, but billing/entitlement, explicit confirmation, adaptive abuse controls, moderation and legal/product launch approvals remain separate prerequisites.
 
+## Latest exact-head CI (2026-12-03)
+
+All three workflows ran against branch head `08dac3a8ccf0eed9558dea3b2891cecc5fd0e0bb`:
+
+- Node: [run 47159776032](https://github.com/Elusivedamir/jet/actions/runs/47159776032) — **success**, 65/65 PostgreSQL integration tests; artifact [15753568017](https://github.com/Elusivedamir/jet/actions/runs/47159776032/artifacts/15753568017).
+- Go: [run 47159775659](https://github.com/Elusivedamir/jet/actions/runs/47159775659) — **success**; artifact [15752408354](https://github.com/Elusivedamir/jet/actions/runs/47159775659/artifacts/15752408354).
+- Kotlin: [run 47159775504](https://github.com/Elusivedamir/jet/actions/runs/47159775504) — **failed only at the conservative license-policy gate**; artifact [15753386481](https://github.com/Elusivedamir/jet/actions/runs/47159775504/artifacts/15753386481). The Kotlin technical compilation, PostgreSQL integration, crash/restart and benchmark stages passed; `jakarta.annotation-api:2.1.1` remains REVIEW_REQUIRED.
+
+Node and Go are green on this exact branch head. Kotlin is technically passing its exercised runtime tests but remains policy-blocked; do not treat the combined polyglot matrix as fully green.
+
 ## Validation already present
 
 The shared CI workflow exercises the three language implementations against PostgreSQL and runs common delivery/recovery probes. The v1 harness checks canonical decimal cursor syntax (including rejection of leading zeroes), exact large-cursor handling, SSE `Last-Event-ID` precedence over `after` (including rejection of an invalid header rather than fallback), the JSON error envelope for shared 400/403/409 failures, valid Node-issued bearer sessions, and rejection of caller-controlled test identity when the shim is disabled. The API limiter uses HMAC-SHA256 bucket keys with a common PostgreSQL upsert contract; CI scales budgets only in test mode. Error message text is diagnostic and is not a stable machine code. Each language also has implementation-specific tests.

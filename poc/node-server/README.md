@@ -4,7 +4,7 @@
 
 ## Latest completed CI evidence
 
-Latest full Node CI for the shared-lease implementation: run [#47158084294](https://github.com/Elusivedamir/jet/actions/runs/47158084294), commit `b7d9b589aeb3fbeeb0662b2712a9290d2ee62dab`. It passed reproducible `npm ci`, TypeScript build, PostgreSQL integration (65/65 tests), direct executable build, production test-identity guard, all three hard crash/restart cases, shared v1 contract, benchmark, npm audit/license inventory and Trivy vulnerability/license scan. Evidence artifact: [15753780510](https://github.com/Elusivedamir/jet/actions/runs/47158084294/artifacts/15753780510).
+Latest exact-head Node CI: run [#47159776032](https://github.com/Elusivedamir/jet/actions/runs/47159776032), commit `08dac3a8ccf0eed9558dea3b2891cecc5fd0e0bb`. It passed reproducible `npm ci`, TypeScript build, PostgreSQL integration (65/65 tests), direct executable build, production test-identity guard, all three hard crash/restart cases, shared v1 contract, benchmark, npm audit/license inventory and Trivy vulnerability/license scan. Evidence artifact: [15753568017](https://github.com/Elusivedamir/jet/actions/runs/47159776032/artifacts/15753568017).
 
 The exact run drained a fixed 5,000-row outbox queue in 14.512 seconds (344.54 dispatches/s; p95 completion 14.10 seconds). A separate 30-second, concurrency-16 API soak completed 9,965 requests (331.93 requests/s), p50 32.91 ms, p95 138.86 ms, p99 208.00 ms and zero request errors. Peak sampled Node server RSS was 118,132 KiB. These are short hosted-runner PoC measurements, not production capacity or SLO claims; PostgreSQL memory is excluded.
 
