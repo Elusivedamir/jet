@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-type API struct{ store *Store }
+type API struct { store *Store; sse *sseLimiter; sseMaxLifetime time.Duration }
 
 func writeAPIError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "application/json")
@@ -24,7 +24,9 @@ func writeAPIError(w http.ResponseWriter, status int, message string) {
 }
 
 func NewAPI(store *Store) http.Handler {
-	api := &API{store: store}
+	limiter, lifetime, err := newSSELimiterFromEnv()
+	if err != nil { panic(err) }
+	api := &API{store: store, sse: limiter, sseMaxLifetime: lifetime}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
@@ -267,6 +269,19 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "invalid cursor")
 		return
 	}
+	account := accountFromContext(r)
+	release, rejectedBy := a.sse.acquire(account, peerAddress(r.RemoteAddr))
+	if release == nil {
+		status := http.StatusTooManyRequests
+		if rejectedBy == "global" { status = http.StatusServiceUnavailable }
+		w.Header().Set("Retry-After", "5")
+		writeAPIError(w, status, "SSE connection limit reached")
+		return
+	}
+	defer release()
+	streamCtx, cancel := context.WithTimeout(r.Context(), a.sseMaxLifetime)
+	defer cancel()
+	controller := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -277,14 +292,15 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 	defer ticker.Stop()
 	for {
 		select {
-		case <-r.Context().Done():
+		case <-streamCtx.Done():
 			return
 		case <-ticker.C:
-			messages, err := a.store.InboxAfter(r.Context(), accountFromContext(r), r.PathValue("conversationID"), cursor, 50)
+			messages, err := a.store.InboxAfter(streamCtx, account, r.PathValue("conversationID"), cursor, 50)
 			if err != nil {
 				return
 			}
 			for _, message := range messages {
+				_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
 				payload, err := json.Marshal(message)
 				if err != nil {
 					return
@@ -295,6 +311,7 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 				cursor = message.Position
 			}
 			if len(messages) == 0 {
+				_ = controller.SetWriteDeadline(time.Now().Add(10 * time.Second))
 				if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
 					return
 				}
