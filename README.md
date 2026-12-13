@@ -66,3 +66,11 @@ Work on focused branches, never directly on `main`. No merge, deployment or rele
 - [Security and quality gate baseline](docs/security/CONTINUOUS_SECURITY_GATES.md) — proposed controls; not yet active CI gates on main.
 - [OWASP ASVS 5.0.0 checklist](docs/security/OWASP_ASVS_5.0.0_CHECKLIST.md) — internal tracking checklist, not a compliance certification.
 - [Outbox worker capacity findings](docs/research/OUTBOX_WORKER_CAPACITY_FINDINGS_2026-11-27.md) — experimental measurements, not a production SLO.
+
+## Product and persistence research
+
+- [Business Offers, Interest Graph and Mutuality](docs/product/BUSINESS_OFFERS_INTERESTS_MUTUALITY.md) — owner-approved product direction; detailed policy and implementation remain open.
+- [PostgreSQL adapter experiment](tests/postgres_adapter/README.md) — Python persistence research only, not the selected production backend.
+- [Persistence comparison plan](docs/testing/PERSISTENCE_ADAPTER_COMPARISON_PLAN.md) and [PostgreSQL pool comparison](docs/testing/POSTGRES_POOL_COMPARISON.md) — historical experimental evidence, not production capacity claims.
+- [Adapter contract and outbox dispatch contract](docs/testing/ADAPTER_CONFORMANCE_HARNESS.md) — implementation-neutral test contracts.
+- [Repository audit snapshot](docs/audit/REPOSITORY_AUDIT_2026-11-27.md) — historical inventory; current README and ADRs take precedence.
