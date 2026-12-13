@@ -74,3 +74,8 @@ Work on focused branches, never directly on `main`. No merge, deployment or rele
 - [Persistence comparison plan](docs/testing/PERSISTENCE_ADAPTER_COMPARISON_PLAN.md) and [PostgreSQL pool comparison](docs/testing/POSTGRES_POOL_COMPARISON.md) — historical experimental evidence, not production capacity claims.
 - [Adapter contract and outbox dispatch contract](docs/testing/ADAPTER_CONFORMANCE_HARNESS.md) — implementation-neutral test contracts.
 - [Repository audit snapshot](docs/audit/REPOSITORY_AUDIT_2026-11-27.md) — historical inventory; current README and ADRs take precedence.
+
+## Architecture direction history
+
+- [Greenfield architecture proposal](docs/architecture/GREENFIELD_ARCHITECTURE.md) — historical first-party backend design; its Go proposal is superseded by the current Node.js/TypeScript ADR.
+- [Architecture reset addendum](docs/governance/ARCHITECTURE_RESET_ADDENDUM.md) — owner-approved first-party backend direction and JuggleIM research-only boundary.
