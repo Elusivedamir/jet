@@ -12,7 +12,7 @@
 | Authentication/session lifecycle | Partial; not production-certified | Credential flow, secure issuance, rotation, revocation, expiry, recovery and abuse tests |
 | Authorization | PoC membership checks only | Complete resource/action matrix and negative tests for every endpoint |
 | API abuse controls | Shared PostgreSQL HMAC buckets exist; policy parity incomplete | Route budgets, trusted proxy/IP rules, distributed load tests and operational tuning |
-| SSE resource protection | Partial: Node shared PostgreSQL leases; Go/Kotlin open | Per-account/IP caps, global admission, slow-client/backpressure tests and bounded resources |
+| SSE resource protection | Partial: Node shared PostgreSQL leases; Go process-local caps; Kotlin open | Slow-client/backpressure tests, multi-process HTTP validation, trusted-proxy identity and bounded resources |
 | Message durability | PoC crash/restart scenarios exist | Release-candidate fault tests, retention policy and replay/duplicate semantics |
 | Database operations | Open | Versioned migrations, backup/restore drills, retention, recovery objectives and runbooks |
 | Observability | Open | Structured logs, metrics, traces, dashboards, alerts and incident runbooks |
@@ -67,7 +67,7 @@
 - [ ] Define stream admission response and retry/backoff guidance.
 - [ ] Test cursor validation, Last-Event-ID precedence, replay boundaries and duplicate handling under reconnect races.
 
-**Current evidence / limitation:** Node combines local admission counters with shared PostgreSQL expiring leases, serialized by a transaction-scoped advisory lock. Defaults are 1000 streams across Node replicas, 5 per account and 20 per transport-peer IP. Leases expire after 30 seconds and renew every 10 seconds; account/peer identifiers are HMAC digests. Node also has a 15-minute stream lifetime, sequential polling, backpressure-triggered close and SIGTERM drain. Integration tests exercise concurrent admissions across independent store instances, renewal, expiry and release. A real multi-process HTTP/SSE deployment test, slow-reader load test and trusted-proxy identity configuration remain open. Go and Kotlin still have no equivalent stream caps. Ordinary API token buckets do not bound concurrent open streams.
+**Current evidence / limitation:** Node combines local admission counters with shared PostgreSQL expiring leases, serialized by a transaction-scoped advisory lock. Defaults are 1000 streams across Node replicas, 5 per account and 20 per transport-peer IP. Leases expire after 30 seconds and renew every 10 seconds; account/peer identifiers are HMAC digests. Node also has a 15-minute stream lifetime, sequential polling, backpressure-triggered close and SIGTERM drain. Integration tests exercise concurrent admissions across independent store instances, renewal, expiry and release. Go now has process-local global/account/IP caps (defaults 1000/5/20), a 15-minute stream lifetime, sequential polling and 10-second response write deadlines; its unit tests cover admission and release but not HTTP slow-reader behavior. Go limits multiply across replicas. A real multi-process HTTP/SSE deployment test, slow-reader load test and trusted-proxy identity configuration remain open. Kotlin still has no equivalent stream caps. Ordinary API token buckets do not bound concurrent open streams.
 
 ## 5. Message durability and worker recovery
 

@@ -1,12 +1,12 @@
 # Kotlin PoC dependency license review
 
-**Latest completed license evidence:** exact branch-head GitHub Actions run [47159775504](https://github.com/Elusivedamir/jet/actions/runs/47159775504), commit `08dac3a8ccf0eed9558dea3b2891cecc5fd0e0bb`, artifact `kotlin-message-poc-evidence` (artifact ID `15753386481`). The policy report flags one component: `jakarta.annotation-api` 2.1.1, with declared licenses EPL-2.0 and GPL-2.0-with-classpath-exception. Compilation, PostgreSQL integration, all three hard-crash/restart cases, shared API contract, benchmark and Trivy passed. The only failed workflow step is the conservative license-policy gate.
+**Latest completed license evidence:** exact branch-head GitHub Actions run [47656827916](https://github.com/Elusivedamir/jet/actions/runs/47656827916), commit `c1878e371c66f0f307d52c5d6e2331b2713130e2`, artifact `kotlin-message-poc-evidence` (artifact ID `15990547982`). The policy report flags one component: `jakarta.annotation-api` 2.1.1, with declared licenses EPL-2.0 and GPL-2.0-with-classpath-exception. Compilation, 9 PostgreSQL integration tests, all three hard-crash/restart cases, shared API contract, benchmark and Trivy passed. The only failed workflow step is the conservative license-policy gate.
 
 The latest aligned Node/Go/Kotlin run is documented in [POLYGLOT_MESSAGE_POC_COMPARISON.md](./POLYGLOT_MESSAGE_POC_COMPARISON.md). Kotlin is technically green for compilation, PostgreSQL integration and crash/restart behavior, but it is **not license-policy green** until legal/product review decides how to handle the exact transitive dependency.
 
 ## Current result
 
-The latest exact-head artifact `15753386481` contains:
+The latest exact-head artifact `15990547982` contains:
 - `component_count: 41`
 - `review_required_count: 1`
 - `status: REVIEW_REQUIRED`

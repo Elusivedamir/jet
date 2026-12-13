@@ -4,7 +4,7 @@
 
 ## Latest completed CI evidence
 
-Latest exact-head Node CI: run [#47159776032](https://github.com/Elusivedamir/jet/actions/runs/47159776032), commit `08dac3a8ccf0eed9558dea3b2891cecc5fd0e0bb`. It passed reproducible `npm ci`, TypeScript build, PostgreSQL integration (65/65 tests), direct executable build, production test-identity guard, all three hard crash/restart cases, shared v1 contract, benchmark, npm audit/license inventory and Trivy vulnerability/license scan. Evidence artifact: [15753568017](https://github.com/Elusivedamir/jet/actions/runs/47159776032/artifacts/15753568017).
+Latest exact-head Node CI: run [#47656827955](https://github.com/Elusivedamir/jet/actions/runs/47656827955), commit `c1878e371c66f0f307d52c5d6e2331b2713130e2`. It passed reproducible `npm ci`, TypeScript build, PostgreSQL integration (65/65 tests), direct executable build, production test-identity guard, all three hard crash/restart cases, shared v1 contract, benchmark, npm audit/license inventory and Trivy vulnerability/license scan. Evidence artifact: [15991156102](https://github.com/Elusivedamir/jet/actions/runs/47656827955/artifacts/15991156102).
 
 The exact run drained a fixed 5,000-row outbox queue in 14.512 seconds (344.54 dispatches/s; p95 completion 14.10 seconds). A separate 30-second, concurrency-16 API soak completed 9,965 requests (331.93 requests/s), p50 32.91 ms, p95 138.86 ms, p99 208.00 ms and zero request errors. Peak sampled Node server RSS was 118,132 KiB. These are short hosted-runner PoC measurements, not production capacity or SLO claims; PostgreSQL memory is excluded.
 
@@ -32,7 +32,7 @@ The Node prototype combines an in-process guard with shared PostgreSQL expiring 
 
 The stream verifies conversation membership before admission. Polling is sequential (no overlapping interval callbacks), runs every 750 ms and fetches at most 25 messages per pass. If `ServerResponse.write` signals backpressure, the stream is closed instead of allowing an unbounded per-client response buffer; clients reconnect using the last delivered `Last-Event-ID`. Leases are released on close, error, maximum lifetime or SIGTERM drain. SIGTERM stops new stream admissions and closes active SSE streams before the HTTP server finishes shutting down.
 
-**Important boundary:** the PostgreSQL lease quota is shared by Node replicas, but the current transport-peer IP key still depends on network topology and trusted-proxy configuration. Tests exercise concurrent admissions across independent store instances, but slow-reader and real multi-process HTTP/SSE integration tests remain open. The Go and Kotlin comparison PoCs do not yet implement equivalent SSE connection caps.
+**Important boundary:** the PostgreSQL lease quota is shared by Node replicas, but the current transport-peer IP key still depends on network topology and trusted-proxy configuration. Tests exercise concurrent admissions across independent store instances, but slow-reader and real multi-process HTTP/SSE integration tests remain open. The Go comparison PoC now has process-local global/account/IP caps, but no shared lease across replicas; Kotlin still has no equivalent cap.
 
 ## Account and session PoC
 

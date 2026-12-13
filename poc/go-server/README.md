@@ -23,6 +23,19 @@
 
 Do not expose this service to the public internet. The Go PoC validates shared Node-issued bearer sessions but does not issue credentials or provide the complete session lifecycle. The test identity shim is disabled by default and rejects all `/v1/` requests in production mode. CI exercises bearer-token validation and verifies that a spoofed `X-Test-Account` receives HTTP 401 when the shim is disabled.
 
+## SSE connection controls (Go PoC)
+
+The Go HTTP prototype now applies a process-local admission guard before opening each conversation event stream:
+
+- `SSE_MAX_CONNECTIONS`: 1000 concurrent streams per process (default).
+- `SSE_MAX_CONNECTIONS_PER_ACCOUNT`: 5 streams per account per process (default).
+- `SSE_MAX_CONNECTIONS_PER_IP`: 20 streams per transport-peer IP per process (default).
+- `SSE_MAX_LIFETIME_MS`: 900000 ms / 15 minutes per stream (default; accepted range 60 seconds–1 hour).
+
+The handler checks conversation membership before admission, returns HTTP 429 for account/IP caps and HTTP 503 for the per-process global cap, and includes `Retry-After: 5`. It bounds each write with a 10-second response write deadline, polls sequentially every 750 ms with a maximum batch of 50, and releases its counters when the request context or maximum stream lifetime ends. Server shutdown uses a five-second graceful-shutdown window and then force-closes remaining connections.
+
+**Important boundary:** all Go counters are in memory and scoped to one process. They do not enforce a global quota across replicas. The remote peer address depends on deployment proxy topology; trusted-proxy identity handling is not yet configurable. There are unit tests for global/account/IP admission, release idempotency and invalid settings, but slow-reader and multi-process HTTP/SSE integration tests remain open. This is a partial resource guard, not production certification.
+
 ## Run locally
 
 Requires Go 1.26.11+ and PostgreSQL 17 (or compatible PostgreSQL). The current candidate pins `pgx/v5` 5.9.2 and `golang.org/x/text` 0.41.0 to address advisories found by the first govulncheck pass.
