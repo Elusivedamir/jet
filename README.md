@@ -55,3 +55,7 @@ Product scope, commercial model, user promises, release boundaries and roadmap m
 Historical JuggleIM experiments, LansetSpBot reviews and earlier architecture proposals remain research evidence only, not mandatory foundations or production dependencies. Historical branches and commits are preserved.
 
 Work on focused branches, never directly on `main`. No merge, deployment or release without explicit owner approval.
+
+## Historical Android/JuggleIM experiment
+
+- [Android/JuggleIM PoC](android/poc/README.md) — isolated research experiment only; it is not the selected production messaging stack. The Android build/unit-test checks passed on the source PR, but the two-client server-backed E2E exchange remains unverified.
