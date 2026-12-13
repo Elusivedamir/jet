@@ -59,3 +59,11 @@ Work on focused branches, never directly on `main`. No merge, deployment or rele
 ## Historical Android/JuggleIM experiment
 
 - [Android/JuggleIM PoC](android/poc/README.md) — isolated research experiment only; it is not the selected production messaging stack. The Android build/unit-test checks passed on the source PR, but the two-client server-backed E2E exchange remains unverified.
+
+## Security and engineering quality
+
+- [Continuous security and quality gates](docs/security/CONTINUOUS_SECURITY_GATES.md) — implemented checks and their evidence boundaries.
+- [OWASP ASVS 5.0.0 verification checklist](docs/security/OWASP_ASVS_5.0.0_CHECKLIST.md) — project tracking checklist, not a compliance certification.
+- [Outbox worker capacity findings](docs/research/OUTBOX_WORKER_CAPACITY_FINDINGS_2026-11-27.md) — experimental measurements; not a production SLO.
+- [Node fixture regression validation](docs/testing/NODE_FIXTURE_REGRESSION_VALIDATION_2026-11-27.md) — exact-head test evidence.
+- [Backend stack decision record](docs/decisions/BACKEND_STACK_DECISION_2026-11-27.md).
