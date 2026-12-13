@@ -25,6 +25,8 @@ Jetson Messenger is restarting from a technology-neutral discovery baseline. The
 - [Engineering validation log](docs/testing/ENGINEERING_VALIDATION_LOG.md)
 - [In-memory reference model](tests/reference_model/README.md)
 - [SQLite durability/outbox experiment](tests/sqlite_adapter/README.md)
+- [PostgreSQL adapter experiment](tests/postgres_adapter/README.md)
+- [Persistence adapter comparison plan](docs/testing/PERSISTENCE_ADAPTER_COMPARISON_PLAN.md)
 
 These are executable research contracts and adapter experiments only. They do not select a production database, broker, transport or E2EE design.
 
