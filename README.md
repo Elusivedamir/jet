@@ -59,3 +59,10 @@ Work on focused branches, never directly on `main`. No merge, deployment or rele
 ## Historical Android/JuggleIM experiment
 
 - [Android/JuggleIM PoC](android/poc/README.md) — isolated research experiment only; it is not the selected production messaging stack. The Android build/unit-test checks passed on the source PR, but the two-client server-backed E2E exchange remains unverified.
+
+## Security research and review skills
+
+- [Trail of Bits review skills](.agents/skills/trail-of-bits/) — vendored skill entrypoints with the upstream CC BY-SA license; helper tooling is not included.
+- [Security and quality gate baseline](docs/security/CONTINUOUS_SECURITY_GATES.md) — proposed controls; not yet active CI gates on main.
+- [OWASP ASVS 5.0.0 checklist](docs/security/OWASP_ASVS_5.0.0_CHECKLIST.md) — internal tracking checklist, not a compliance certification.
+- [Outbox worker capacity findings](docs/research/OUTBOX_WORKER_CAPACITY_FINDINGS_2026-11-27.md) — experimental measurements, not a production SLO.
