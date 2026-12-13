@@ -79,3 +79,4 @@ Work on focused branches, never directly on `main`. No merge, deployment or rele
 
 - [Greenfield architecture proposal](docs/architecture/GREENFIELD_ARCHITECTURE.md) — historical first-party backend design; its Go proposal is superseded by the current Node.js/TypeScript ADR.
 - [Architecture reset addendum](docs/governance/ARCHITECTURE_RESET_ADDENDUM.md) — owner-approved first-party backend direction and JuggleIM research-only boundary.
+- [Persistence and outbox adapter comparison](docs/research/PERSISTENCE_ADAPTER_COMPARISON.md) — dated experimental matrix; not a production database decision.
